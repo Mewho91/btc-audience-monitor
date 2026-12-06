@@ -44,7 +44,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/monitor.sqlite index.html export.csv
+          git add data/monitor.sqlite index.html export.csv video_views.csv
 
           if ! git diff --cached --quiet; then
             git commit -m "Aktualizacja danych YouTube"
