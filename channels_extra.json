@@ -1,0 +1,11 @@
+{
+  "description": "Szesć dodatkowych kanałów. Phil jest nadal w dotychczasowym config.json.",
+  "channels": [
+    {"channel": "https://www.youtube.com/@CoinBureau", "group": "Świat"},
+    {"channel": "https://www.youtube.com/@AltcoinDaily", "group": "Świat"},
+    {"channel": "https://www.youtube.com/@CryptoBanterGroup", "group": "Świat"},
+    {"channel": "https://www.youtube.com/@PiotrOstapowicz1", "group": "Polska"},
+    {"channel": "https://www.youtube.com/@kryptowalutydlapoczatkujacych", "group": "Polska"},
+    {"channel": "https://www.youtube.com/@GotowynaKrypto", "group": "Polska"}
+  ]
+}

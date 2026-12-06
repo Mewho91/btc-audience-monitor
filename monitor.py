@@ -320,499 +320,264 @@ def exported_rows(snaps: list[dict]):
         previous = current
 
 
-def render(db_path: Path = DB_PATH, html_path: Path | None = None,
-           csv_path: Path | None = None, demo: bool = False, channel_id: str | None = None) -> None:
-    """Ciemny dashboard BTC: dzienne wartości i pionowe linie premier filmów."""
-    import plotly.graph_objects as go
-    from plotly.subplots import make_subplots
 
-    html_path = html_path or ROOT / "index.html"
-    csv_path = csv_path or ROOT / "export.csv"
+# -------- VERSION 4: MULTI-CHANNEL RETAIL ATTENTION DASHBOARD --------
+from statistics import median
+
+EXTRA_CONFIG = ROOT / "channels_extra.json"
+
+
+def targets() -> list[dict]:
+    settings = config()  # existing config.json remains unchanged
+    result = [{"channel": settings["channel"], "group": "Polska"}]
+    if EXTRA_CONFIG.is_file():
+        extra = json.loads(EXTRA_CONFIG.read_text(encoding="utf-8-sig"))
+        if isinstance(extra, dict):
+            extra = extra.get("channels", [])
+        for entry in extra:
+            if isinstance(entry, str):
+                result.append({"channel": entry, "group": "Świat"})
+            elif isinstance(entry, dict) and entry.get("channel"):
+                result.append({"channel": entry["channel"], "group": entry.get("group", "Świat")})
+    unique = {}
+    for item in result:
+        unique[item["channel"].lower().rstrip("/")] = item
+    return list(unique.values())
+
+
+def collect_all(db_path: Path = DB_PATH) -> int:
+    settings = config()
+    api_key = get_api_key()
+    pages = max(1, min(6, int(settings.get("video_max_pages", 6))))
+    now = datetime.now(timezone.utc)
+    success = 0
+    errors = []
     with closing(database(db_path)) as conn:
-        dataset = get_data(conn, channel_id)
-        video_history, video_exports = video_statistics_data(conn, dataset[0]["channel_id"]) if dataset else ({}, [])
-    if not dataset:
-        raise RuntimeError("Brak danych. Wykonaj pierwszy odczyt: python monitor.py --collect")
-    channel, samples, videos = dataset
-    if not samples:
-        raise RuntimeError("Brak odczytów subskrybentów.")
+        conn.execute("""CREATE TABLE IF NOT EXISTS channel_regions (
+            channel_id TEXT PRIMARY KEY, region TEXT NOT NULL,
+            FOREIGN KEY(channel_id) REFERENCES channels(channel_id))""")
+        conn.commit()
+        for target in targets():
+            try:
+                result = api_get("channels", {"part": "snippet,statistics,contentDetails", **parse_channel(target["channel"])}, api_key)
+                candidates = result.get("items", [])
+                if not candidates:
+                    raise RuntimeError("Nie znaleziono kanału dla adresu " + target["channel"])
+                chan = candidates[0]
+                upload_id = chan.get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads")
+                with conn:
+                    save_channel(conn, chan)
+                    conn.execute("INSERT INTO channel_regions(channel_id,region) VALUES(?,?) ON CONFLICT(channel_id) DO UPDATE SET region=excluded.region",
+                                 (chan["id"], target["group"]))
+                    save_snapshot(conn, chan, now)
+                    no_videos, _ = ingest_video_statistics(conn, chan["id"], upload_id, api_key, now, max_pages=pages) if upload_id else (0, 0)
+                success += 1
+                print(f"[OK] {target['group']} | {chan['snippet']['title']} | "
+                      f"{chan['statistics'].get('subscriberCount', '?')} subskrybentów | {no_videos} filmów")
+            except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+                errors.append(f"{target['channel']}: {exc}")
+                print(f"[UWAGA] {errors[-1]}", file=sys.stderr)
+                conn.rollback()
+    if errors:
+        print(f"Uwaga: nie udało się zebrać {len(errors)} kanałów. Pozostałe odczyty są zachowane.", file=sys.stderr)
+    if not success:
+        raise RuntimeError("Nie pobrano żadnego kanału. Sprawdź klucz API i adresy kanałów.")
+    return success
 
-    start_date = datetime.fromisoformat(samples[0]["local_date"]).date()
-    end_date = datetime.fromisoformat(samples[-1]["local_date"]).date()
-    dates = [s["local_date"] for s in samples]
-    counts = [s["subscriber_count"] for s in samples]
-    channel_views = [s.get("view_count") for s in samples]
-    deltas = [None] + [counts[i] - counts[i - 1] for i in range(1, len(counts))]
-    growth = counts[-1] - counts[0]
-    days_since_start = (end_date - start_date).days
 
-    def spaced(value: int) -> str:
-        return f"{value:,}".replace(",", " ")
+def daily_differences(samples: list[dict], key: str) -> dict:
+    """Only compare consecutive calendar days. Never turn multi-day gaps into fake daily readings."""
+    result = {}
+    prev = None
+    for row in samples:
+        if prev is not None and row.get(key) is not None and prev.get(key) is not None:
+            date1 = datetime.fromisoformat(prev["local_date"]).date()
+            date2 = datetime.fromisoformat(row["local_date"]).date()
+            if (date2 - date1).days == 1:
+                result[row["local_date"]] = row[key] - prev[key]
+        prev = row
+    return result
 
-    # Publikacje odnoszą się do faktycznej daty udostępnienia filmu (czas PL).
-    grouped = defaultdict(list)
-    for video in videos:
-        pub = datetime.fromisoformat(video["published_at_utc"]).astimezone(TZ)
-        grouped[pub.date().isoformat()].append({
-            **video,
-            "local_date": pub.date().isoformat(),
-            "local_time": pub.strftime("%d.%m.%Y %H:%M"),
-        })
-    chart_publications = {day: items for day, items in grouped.items()
-                          if start_date.isoformat() <= day <= end_date.isoformat()}
 
-    marker_hovers = []
-    for day in dates:
-        published = grouped.get(day, [])
-        if published:
-            names = "<br>".join("• " + html.escape(v["title"][:100]) for v in published[:5])
-            if len(published) > 5:
-                names += f"<br>... i {len(published) - 5} kolejnych"
-            marker_hovers.append(f"<span style='color:#ffb84d'><b>FILMY: {len(published)}</b></span><br>{names}")
-        else:
-            marker_hovers.append("Brak zarejestrowanych publikacji tego dnia")
+def portfolio(db_path: Path = DB_PATH) -> list[dict]:
+    with closing(database(db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        try:
+            data = [dict(x) for x in conn.execute("""SELECT c.channel_id, c.title, c.channel_url,
+                 COALESCE(r.region,'Polska') AS region FROM channels c
+                 LEFT JOIN channel_regions r ON c.channel_id=r.channel_id ORDER BY c.title""")]
+        except sqlite3.OperationalError:
+            data = [dict(x) | {"region":"Polska"} for x in conn.execute("SELECT * FROM channels ORDER BY title")]
+        output = []
+        for channel in data:
+            id_ = channel["channel_id"]
+            samples = [dict(x) for x in conn.execute("SELECT * FROM snapshots WHERE channel_id=? ORDER BY local_date", (id_,))]
+            videos = [dict(x) for x in conn.execute("SELECT * FROM videos WHERE channel_id=? ORDER BY published_at_utc DESC", (id_,))]
+            vs = [dict(x) for x in conn.execute("""SELECT v.video_id, v.title, v.published_at_utc,
+                     s.local_date, s.checked_at_utc, s.view_count FROM video_snapshots s
+                     JOIN videos v ON s.video_id=v.video_id
+                     WHERE s.channel_id=? ORDER BY v.video_id,s.local_date""", (id_,))]
+            if not samples:
+                continue
+            subscriber_delta = daily_differences(samples, "subscriber_count")
+            views_delta = daily_differences(samples, "view_count")
+            history = defaultdict(list)
+            for row in vs:
+                history[row["video_id"]].append(row)
+            old_views = defaultdict(int)
+            old_matched = defaultdict(int)
+            for vid, hist in history.items():
+                prev = None
+                for row in hist:
+                    if prev is not None:
+                        d1 = datetime.fromisoformat(prev["local_date"]).date()
+                        d2 = datetime.fromisoformat(row["local_date"]).date()
+                        published = datetime.fromisoformat(row["published_at_utc"]).astimezone(TZ).date()
+                        if (d2-d1).days == 1 and (d1-published).days >= 7:
+                            old_views[row["local_date"]] += max(0, row["view_count"] - prev["view_count"])
+                            old_matched[row["local_date"]] += 1
+                    prev = row
+            old_views = {d:v for d,v in old_views.items() if old_matched[d] > 0}
+            # Current score is only available after 7 valid historical daily changes.
+            dates = [s["local_date"] for s in samples]
+            change_dates = sorted(set(views_delta) | set(subscriber_delta))
+            attention = {}
+            for d in change_dates:
+                old_d = [p for p in change_dates if p < d][-30:]
+                prior_views = [views_delta[p] for p in old_d if p in views_delta and views_delta[p] >= 0]
+                prior_old = [old_views[p] for p in old_d if p in old_views]
+                prior_subs = [max(0,subscriber_delta[p]) for p in old_d if p in subscriber_delta]
+                score_pieces = []
+                if d in views_delta and len(prior_views) >= 7 and median(prior_views) > 0:
+                    score_pieces.append((0.55, max(0, views_delta[d]) / median(prior_views)))
+                if d in old_views and len(prior_old) >= 7 and median(prior_old) > 0:
+                    score_pieces.append((0.30, old_views[d] / median(prior_old)))
+                if d in subscriber_delta and len(prior_subs) >= 7 and median(prior_subs) > 0:
+                    score_pieces.append((0.15, max(0, subscriber_delta[d]) / median(prior_subs)))
+                if score_pieces:
+                    attention[d] = round(sum(weight*min(val,8) for weight,val in score_pieces) / sum(w for w,_ in score_pieces), 3)
+            latest = samples[-1]
+            video_data = []
+            for v in videos[:150]:
+                hist = history.get(v["video_id"], [])
+                video_data.append({
+                    "id":v["video_id"], "title":v["title"], "published":v["published_at_utc"],
+                    "views": hist[-1]["view_count"] if hist else None,
+                    "samples": [[r["local_date"],r["view_count"]] for r in hist[-120:]]
+                })
+            output.append({
+                "id": id_, "title":channel["title"], "url":channel["channel_url"], "group":channel["region"],
+                "subscribers":latest["subscriber_count"], "total_views": latest.get("view_count"),
+                "updated":latest["checked_at_utc"], "sample_count":len(samples),
+                "snapshots":[[s["local_date"],s["subscriber_count"],s.get("view_count")] for s in samples[-180:]],
+                "daily_subscribers":subscriber_delta, "daily_views":views_delta,
+                "old_video_views":old_views, "attention":attention,
+                "publications":[{"day":datetime.fromisoformat(v["published_at_utc"]).astimezone(TZ).date().isoformat(),
+                                 "title":v["title"],"id":v["video_id"]} for v in videos[:150]],
+                "videos":video_data,
+            })
+    return output
 
-    figure = make_subplots(
-        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.14,
-        row_heights=[0.79, 0.21],
-        specs=[[{"secondary_y": True}], [{}]],
-    )
-    figure.add_trace(go.Scatter(
-        x=dates,
-        y=counts,
-        mode="lines+markers+text",
-        name="Liczba subskrybentów",
-        line=dict(color="#3d96ff", width=3.4, shape="linear"),
-        marker=dict(color="#65b9ff", size=8, line=dict(color="#0c1a31", width=2)),
-        text=[spaced(v) for v in counts],
-        textposition="top center",
-        textfont=dict(color="#b6d9ff", size=11, family="Arial"),
-        cliponaxis=False,
-        customdata=[
-            ["—" if delta is None else f"{delta:+,}".replace(",", " "), marker_hovers[i]]
-            for i, delta in enumerate(deltas)
-        ],
-        hovertemplate=(
-            "<b>%{x|%d.%m.%Y}</b>"
-            "<br>Subskrybenci: <b>%{y:,.0f}</b>"
-            "<br>Zmiana: <b>%{customdata[0]}</b>"
-            "<br>%{customdata[1]}<extra></extra>"
-        ),
-    ), row=1, col=1, secondary_y=False)
 
-    if any(v is not None for v in channel_views):
-        figure.add_trace(go.Scatter(
-            x=dates, y=channel_views,
-            mode="lines+markers", name="Wyświetlenia kanału",
-            line=dict(color="#32d2b2", width=3),
-            marker=dict(color="#66f2d2", size=6),
-            hovertemplate="<b>%{x|%d.%m.%Y}</b><br>Wyświetlenia kanału: <b>%{y:,.0f}</b><extra></extra>",
-            connectgaps=False,
-        ), row=1, col=1, secondary_y=True)
+def all_export(db_path: Path = DB_PATH) -> None:
+    with closing(database(db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        snaps = [dict(x) for x in conn.execute("""SELECT c.title, c.channel_id,s.* FROM snapshots s
+            JOIN channels c ON c.channel_id=s.channel_id ORDER BY c.title,s.local_date""")]
+        vrows = [dict(x) for x in conn.execute("""SELECT c.title AS channel_title,s.channel_id,s.video_id,v.title AS video_title,
+            v.published_at_utc,s.local_date,s.view_count,s.checked_at_utc
+            FROM video_snapshots s JOIN videos v ON v.video_id=s.video_id
+            JOIN channels c ON c.channel_id=s.channel_id ORDER BY c.title,s.video_id,s.local_date""")]
+    with (ROOT / "export.csv").open("w",encoding="utf-8-sig",newline="") as f:
+        w=csv.writer(f,delimiter=";")
+        w.writerow(["Kanał","Channel ID","Data odczytu PL","Timestamp UTC","Subskrybenci","Zmiana dzień do dnia","Wyświetlenia całego kanału","Przyrost wyświetleń dzień do dnia","Liczba filmów"])
+        last={}
+        for row in snaps:
+            prev=last.get(row["channel_id"])
+            consecutive=prev is not None and (datetime.fromisoformat(row["local_date"]).date()-datetime.fromisoformat(prev["local_date"]).date()).days==1
+            w.writerow([row["title"],row["channel_id"],row["local_date"],row["checked_at_utc"],row["subscriber_count"],
+                        row["subscriber_count"]-prev["subscriber_count"] if consecutive else "",
+                        row["view_count"],row["view_count"]-prev["view_count"] if consecutive and row["view_count"] is not None and prev["view_count"] is not None else "",row["video_count"]])
+            last[row["channel_id"]]=row
+    with (ROOT/"video_views.csv").open("w",encoding="utf-8-sig",newline="") as f:
+        w=csv.writer(f,delimiter=";")
+        w.writerow(["Kanał","Channel ID","Video ID","Tytuł filmu","Data publikacji UTC","Data pomiaru PL","Wyświetlenia filmu","Przyrost dzień do dnia","Timestamp UTC"])
+        last={}
+        for row in vrows:
+            prev=last.get(row["video_id"])
+            consecutive=prev is not None and (datetime.fromisoformat(row["local_date"]).date()-datetime.fromisoformat(prev["local_date"]).date()).days==1
+            w.writerow([row["channel_title"],row["channel_id"],row["video_id"],row["video_title"],row["published_at_utc"],row["local_date"],row["view_count"],
+                        row["view_count"]-prev["view_count"] if consecutive else "",row["checked_at_utc"]])
+            last[row["video_id"]]=row
 
-    changes = deltas[1:]
-    figure.add_trace(go.Bar(
-        x=dates[1:], y=changes,
-        name="Zmiana od odczytu",
-        marker_color=["#28b49c" if v >= 0 else "#f26d81" for v in changes],
-        opacity=0.9,
-        hovertemplate="<b>%{x|%d.%m.%Y}</b><br>Zmiana od poprzedniego pomiaru: <b>%{y:+,.0f}</b><extra></extra>",
-    ), row=2, col=1)
 
-    # Publikacje: PIONOWE PRZERYWANE LINIE przez całą wysokość wykresu głównego.
-    # Markery przy górnej krawędzi mają niezależną, ukrytą skalę y3: nie są odczytami subskrypcji.
-    if chart_publications:
-        pub_dates = sorted(chart_publications)
-        pub_tooltips = []
-        for day in pub_dates:
-            items = chart_publications[day]
-            details = [f"<b>Nowe filmy: {len(items)}</b>", f"{day[8:10]}.{day[5:7]}.{day[:4]}"]
-            details += [f"• {html.escape(v['title'][:110])}" for v in items[:8]]
-            if len(items) > 8:
-                details.append(f"... i {len(items) - 8} kolejnych")
-            pub_tooltips.append("<br>".join(details))
-            figure.add_shape(
-                type="line", xref="x", yref="y domain",
-                x0=day, x1=day, y0=0, y1=1,
-                line=dict(color="#ffaf45", width=1.9, dash="dash"), opacity=0.86,
-                layer="above",
-            )
-        figure.add_trace(go.Scatter(
-            x=pub_dates,
-            y=[0.97] * len(pub_dates),
-            yaxis="y4",
-            name="Publikacja filmu",
-            mode="markers",
-            marker=dict(color="#ffb347", symbol="triangle-down", size=12,
-                        line=dict(color="#261b18", width=1)),
-            text=pub_tooltips,
-            hovertemplate="%{text}<extra></extra>",
-            showlegend=True,
-        ))
-
-    # 14 ostatnich dni są pokazywane od razu, aby napisy liczb nie nakładały się.
-    # Przycisk 'Całość' i przybliżanie pozwalają zobaczyć wszystkie odczyty.
-    initial_left = (max(start_date, end_date - timedelta(days=13)) - timedelta(days=1)).isoformat()
-    initial_right = (end_date + timedelta(days=1)).isoformat()
-    figure.update_layout(
-        height=660,
-        margin=dict(l=64, r=80, t=65, b=48),
-        autosize=True,
-        font=dict(family="Arial, sans-serif", color="#d4e4f8", size=12),
-        paper_bgcolor="#101b2d",
-        plot_bgcolor="#101b2d",
-        showlegend=True,
-        barmode="relative",
-        hovermode="closest",
-        hoverlabel=dict(bgcolor="#172840", bordercolor="#335071",
-                        font=dict(color="#eaf5ff", size=12)),
-        legend=dict(orientation="h", y=1.15, x=0, bgcolor="rgba(0,0,0,0)",
-                    font=dict(color="#9eb4d2", size=11)),
-        yaxis4=dict(overlaying="y", anchor="x", side="right", visible=False,
-                    range=[0, 1], fixedrange=True),
-    )
-    figure.update_xaxes(
-        type="date", showgrid=True, gridcolor="#1b2d47", griddash="dot",
-        linecolor="#2d3e57", tickcolor="#385273",
-        tickfont=dict(color="#8ba4c5", size=11),
-        tickformat="%d.%m", showspikes=True, spikecolor="#5c7796",
-    )
-    figure.update_xaxes(
-        row=2, col=1, range=[initial_left, initial_right],
-        rangeselector=dict(
-            buttons=[
-                dict(count=14, label="14 dni", step="day", stepmode="backward"),
-                dict(count=30, label="30 dni", step="day", stepmode="backward"),
-                dict(count=90, label="90 dni", step="day", stepmode="backward"),
-                dict(step="all", label="Całość"),
-            ],
-            bgcolor="#172842", activecolor="#285c9f",
-            bordercolor="#2b4566", borderwidth=1,
-            x=0, y=1.45, xanchor="left", yanchor="top",
-            font=dict(size=11),
-        ),
-    )
-    y_min = min(counts)
-    y_max = max(counts)
-    y_padding = max((y_max - y_min) * 0.18, counts[-1] * 0.002, 1)
-    figure.update_yaxes(
-        row=1, col=1, secondary_y=False, range=[y_min - y_padding, y_max + y_padding],
-        showgrid=True, gridcolor="#22344d", griddash="dot",
-        tickfont=dict(color="#95afd0"), separatethousands=True,
-        zeroline=False, title_text="SUBSKRYBENCI", title_font=dict(color="#8ca8c6", size=10),
-    )
-    figure.update_yaxes(
-        row=1, col=1, secondary_y=True, showgrid=False, zeroline=False,
-        tickfont=dict(color="#77e1cc"), separatethousands=True,
-        title_text="WYŚWIETLENIA", title_font=dict(color="#77e1cc", size=10),
-    )
-    figure.update_yaxes(
-        row=2, col=1, showgrid=True, gridcolor="#203249", griddash="dot",
-        zeroline=True, zerolinecolor="#556981",
-        tickfont=dict(color="#95afd0"),
-        title_text="ZMIANA", title_font=dict(color="#8ca8c6", size=10),
-    )
-    figure.update_layout(
-        updatemenus=[dict(
-            type="buttons", direction="right", x=1, xanchor="right", y=1.19,
-            bgcolor="#172842", bordercolor="#2b4566", font=dict(color="#d5e9ff", size=11),
-            showactive=True, active=0,
-            buttons=[
-                dict(label="Wartości: WŁ.", method="restyle",
-                     args=[{"mode": "lines+markers+text"}, [0]]),
-                dict(label="Wartości: WYŁ.", method="restyle",
-                     args=[{"mode": "lines+markers"}, [0]]),
-            ],
-        )],
-    )
-
-    plot_html = figure.to_html(
-        full_html=False, include_plotlyjs=True,
-        config={"displaylogo": False,
-                "modeBarButtonsToRemove": ["lasso2d", "select2d"],
-                "responsive": True,
-                "locale": "pl"},
-    )
-
-    # Pełna dzienna tabela pomaga odczytać każdą wartość bez przybliżania wykresu.
-    sample_rows = []
-    for i in range(len(samples) - 1, -1, -1):
-        s = samples[i]
-        d = datetime.fromisoformat(s["local_date"]).strftime("%d.%m.%Y")
-        change = deltas[i]
-        delta_txt = "—" if change is None else (f"{change:+,}".replace(",", " "))
-        delta_cls = "positive" if change is not None and change > 0 else ("negative" if change is not None and change < 0 else "neutral")
-        no_of_videos = len(grouped.get(s["local_date"], []))
-        pub_txt = (f"<span class='video-dot'>▶</span> {no_of_videos} film" +
-                   ("y" if no_of_videos > 1 else "")) if no_of_videos else "—"
-        views_txt = "—" if s.get("view_count") is None else spaced(s["view_count"])
-        sample_rows.append(
-            f"<tr><td>{d}</td><td class='number'>{spaced(s['subscriber_count'])}</td>"
-            f"<td class='{delta_cls} number'>{delta_txt}</td>"
-            f"<td class='number mint'>{views_txt}</td><td>{pub_txt}</td></tr>"
-        )
-
-    # Widok publikacji obejmuje także filmy pobrane sprzed pierwszego pomiaru.
-    publication_rows = []
-    selectable_videos = []
-    # Every public video collected is listed, including videos published before monitoring began.
-    for v in sorted(videos, key=lambda value: value["published_at_utc"], reverse=True):
-        pub = datetime.fromisoformat(v["published_at_utc"]).astimezone(TZ)
-        url = "https://www.youtube.com/watch?v=" + v["video_id"]
-        v_history = video_history.get(v["video_id"], [])
-        views_txt = spaced(v_history[-1]["view_count"]) if v_history else "—"
-        delta = v_history[-1]["change"] if v_history else None
-        delta_txt = f"{delta:+,}".replace(",", " ") if delta is not None else "—"
-        publication_rows.append(
-            f"<tr><td>{pub:%d.%m.%Y %H:%M}</td>"
-            f"<td><a target='_blank' rel='noopener noreferrer' href='{html.escape(url, quote=True)}'>"
-            f"{html.escape(v['title'])} <span aria-hidden='true'>↗</span></a></td>"
-            f"<td class='number mint'>{views_txt}</td>"
-            f"<td class='number'>{delta_txt}</td></tr>"
-        )
-        if v_history:
-            selectable_videos.append(v)
-
-    # The video-specific history is embedded locally, so the HTML works without a web server.
-    selectable_data = {
-        v["video_id"]: {
-            "name": v["title"],
-            "published": v["published_at_utc"],
-            "samples": [[rec["local_date"], rec["view_count"], rec["change"]]
-                        for rec in video_history[v["video_id"]]],
-        }
-        for v in selectable_videos
-    }
-    series_json = json.dumps(selectable_data, ensure_ascii=False, separators=(",", ":"))
-    series_json = series_json.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-    video_options = "".join(
-        f'<option value="{html.escape(v["video_id"], quote=True)}">{html.escape(v["title"][:120])}</option>'
-        for v in selectable_videos
-    )
-
-    last = datetime.fromisoformat(samples[-1]["checked_at_utc"]).astimezone(TZ)
-    title = html.escape(channel["title"])
-    channel_url = html.escape(channel["channel_url"], quote=True)
-    demo_alert = ("<div class='demo'>DANE DEMONSTRACYJNE — poniższe wartości są fikcyjne.</div>"
-                  if demo else "")
-    growth_class = "positive" if growth > 0 else "negative" if growth < 0 else "neutral"
-    channel_views_last = next((v for v in reversed(channel_views) if v is not None), None)
-    today_video_stats = [h[-1] for h in video_history.values() if h and h[-1]["local_date"] == samples[-1]["local_date"]]
-    videos_tracked = len(today_video_stats)
-
-    # Plotly is bundled into the main plot; this selector reuses that local JS bundle.
-    if selectable_videos:
-        video_panel = r'''<select id="video-choice" class="video-picker" aria-label="Wybierz film">__OPTIONS__</select>
-<div class="video-hint" id="video-trend-summary"></div>
-<div class="plot-shell" id="video-trend-plot" style="min-height:390px"></div>
-<script type="application/json" id="video-history-json">__SERIES__</script>
-<script>
-(function(){
-  'use strict';
-  const source=JSON.parse(document.getElementById('video-history-json').textContent);
-  const select=document.getElementById('video-choice');
-  const summary=document.getElementById('video-trend-summary');
-  const fmt=n=>new Intl.NumberFormat('pl-PL').format(n);
-  function draw(){
-    const current=source[select.value];
-    if(!current){return;}
-    const rows=current.samples;
-    const first=rows[0], last=rows[rows.length-1];
-    const change=rows.length>1 ? fmt(last[1]-first[1]) : '—';
-    summary.textContent='Pierwszy zapis: '+first[0]+' · Ostatni: '+last[0]+' · Wyświetlenia: '+fmt(last[1])+' · Przyrost w okresie: '+change;
-    Plotly.react('video-trend-plot',[{
-      type:'scatter',mode:'lines+markers+text',x:rows.map(r=>r[0]),y:rows.map(r=>r[1]),
-      name:'Wyświetlenia filmu',line:{color:'#32d2b2',width:3},
-      marker:{color:'#65edd1',size:8},text:rows.map(r=>fmt(r[1])),
-      textposition:'top center',textfont:{color:'#a7f2df',size:11},
-      customdata:rows.map(r=>[r[2]===null?'—':(r[2]>=0?'+':'')+fmt(r[2])]),
-      hovertemplate:'<b>%{x|%d.%m.%Y}</b><br>Wyświetlenia: <b>%{y:,.0f}</b><br>Zmiana: %{customdata[0]}<extra></extra>'
-    }],{
-      paper_bgcolor:'#101b2d',plot_bgcolor:'#101b2d',font:{color:'#cbdaf0',family:'Arial'},
-      height:370,autosize:true,margin:{l:75,r:25,t:35,b:45},
-      xaxis:{type:'date',tickformat:'%d.%m',gridcolor:'#263852',showgrid:true},
-      yaxis:{gridcolor:'#263852',title:'WYŚWIETLENIA',separatethousands:true},
-      showlegend:false,hovermode:'closest'
-    },{displaylogo:false,responsive:true,modeBarButtonsToRemove:['lasso2d','select2d']});
-  }
-  select.addEventListener('change',draw);
-  draw();
-})();
-</script>'''.replace('__OPTIONS__', video_options).replace('__SERIES__', series_json)
-    else:
-        video_panel = '<p class="hint">Brak historii pojedynczych filmów. Pierwszy pomiar w nowej wersji doda punkty do wykresu.</p>'
-
-    # Używamy szablonu zamiast f-stringa, aby nie kolidować z nawiasami CSS/JS.
-    page = r"""<!doctype html>
-<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BTC Audience Monitor · __PAGE_TITLE__</title>
+def render_portal(db_path: Path = DB_PATH, output: Path | None = None) -> None:
+    from plotly.offline import get_plotlyjs
+    items=portfolio(db_path)
+    if not items:
+        raise RuntimeError("Brak danych. Uruchom program z --collect.")
+    payload = json.dumps(items,ensure_ascii=False,separators=(",",":"))
+    payload = payload.replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    template = r'''<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC Audience Monitor 4.0 — Retail Attention</title>
 <style>
-:root{color-scheme:dark;--bg:#090f1c;--card:#111c30;--line:#23354f;--text:#e5efff;--muted:#91a6c4;--blue:#4c9fff;--btc:#f6ac42}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:var(--text);font-family:Inter,Segoe UI,Arial,sans-serif;background:radial-gradient(ellipse at 90% 0%,#102847 0%,transparent 38%),radial-gradient(ellipse at 0% 40%,#141e35 0%,transparent 48%),var(--bg);min-height:100vh}
-a{color:#73b5ff;text-decoration:none}a:hover{color:#b7dcff;text-decoration:underline}
-.shell{max-width:1310px;margin:0 auto;padding:30px 25px 64px;position:relative}
-.topline{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:20px;padding-bottom:24px;border-bottom:1px solid #27344a}
-.brand{display:flex;gap:15px;align-items:center}.btc-logo{display:grid;place-items:center;width:54px;height:54px;border-radius:15px;background:linear-gradient(140deg,#f8bc55,#df8732);box-shadow:0 6px 30px #fbb34e20;color:#152035;font-weight:800;font-size:36px;line-height:1}
-.brand-tag{font-size:12px;letter-spacing:2.2px;font-weight:700;color:var(--btc)}.brand-name{font-size:20px;letter-spacing:.1px;font-weight:760;margin-top:4px}
-.pill{display:inline-flex;align-items:center;gap:8px;font-size:12px;border:1px solid #345070;background:#142238;padding:10px 15px;border-radius:40px;color:#a6c9ed}
-.pill:before{content:"";width:7px;height:7px;background:#37d6ad;border-radius:50%;box-shadow:0 0 9px #37d6ad60}
-.title-area{margin:28px 0 24px;display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:16px}
-.eyebrow{font-size:11px;color:#e0a653;letter-spacing:2px;font-weight:800;text-transform:uppercase;margin:0 0 9px}
-h1{font-size:clamp(24px,3vw,36px);font-weight:760;letter-spacing:-.8px;margin:0 0 8px}
-.subheading{font-size:14px;line-height:1.5;color:var(--muted);margin:0}.channel-link{border:1px solid #365573;border-radius:10px;padding:11px 16px;font-size:13px;white-space:nowrap}
-.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:0 0 18px}
-.kpi{border:1px solid var(--line);background:linear-gradient(140deg,#162641,#101c30);border-radius:15px;padding:20px 22px;min-width:0;position:relative;overflow:hidden}
-.kpi:after{content:"";position:absolute;right:-35px;top:-35px;width:80px;height:80px;border:1px solid #304b6c;border-radius:50%;opacity:.5}
-.kpi-label{font-size:12px;line-height:1.5;color:#9aafc9;margin-bottom:10px}.kpi-value{font-weight:780;font-size:clamp(21px,2.3vw,31px);white-space:nowrap;letter-spacing:-.7px}
-.kpi-note{color:#7896bb;font-size:11px;margin-top:10px}.blue{color:#75b8ff}.mint{color:#6ae9cf}.positive{color:#44d1b0!important}.negative{color:#ff7687!important}.neutral{color:#b8cce3!important}
-.panel{background:linear-gradient(160deg,#131f34,#101a2b);border:1px solid var(--line);border-radius:18px;padding:21px 24px;margin-top:17px;box-shadow:0 15px 40px #00000021}
-.panel-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
-h2{font-size:17px;letter-spacing:-.15px;margin:4px 0 10px}.desc{font-size:12px;line-height:1.6;color:var(--muted);margin:6px 0}
-.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:12px;color:#c3d4e9}.legend-item{display:inline-flex;gap:8px;align-items:center}
-.legend-blue{height:3px;width:25px;background:var(--blue);border-radius:4px}.legend-mint{height:3px;width:25px;background:#32d2b2;border-radius:4px}.legend-gold{height:0;width:25px;border-top:2px dashed var(--btc)}
-.plot-shell{margin-top:12px;min-width:0;width:100%;overflow:hidden}.plot-shell .plotly-graph-div{width:100%!important}
-.video-picker{width:100%;background:#172b43;color:#dff7f0;border:1px solid #3a5977;border-radius:10px;padding:12px;font-size:13px;margin:9px 0}
-.video-hint{font-size:12px;color:#93b4cb;margin:8px 0 0}
-.hint{padding:13px 16px;border-radius:11px;background:#0d1b2e;border:1px solid #273b56;font-size:12px;line-height:1.65;color:#a5bddc;margin-top:0}
-.hint b{color:#dbe9fb}.section-tag{color:#e0a653;font-size:10px;letter-spacing:1.6px;font-weight:750;text-transform:uppercase;margin:0 0 8px}
-.scroll{max-height:380px;overflow:auto;scrollbar-color:#365371 #0e1b2d}table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{padding:13px 10px;border-bottom:1px solid #24364e;text-align:left;vertical-align:middle}
-th{font-weight:700;letter-spacing:.8px;font-size:10px;color:#94afcd;text-transform:uppercase;background:#14243a;position:sticky;top:0;z-index:2}
-td{color:#bdcee6}td:first-child{white-space:nowrap}td.number{font-weight:700;font-variant-numeric:tabular-nums}tbody tr:hover{background:#1a2b44}
-.video-dot{color:var(--btc);font-size:12px}.two-col{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:17px}
-.two-col .panel{min-width:0}.video-table td:first-child{font-size:11px;color:#94afcc}.video-table td a{overflow-wrap:anywhere}
-footer{font-size:11px;color:#7892b3;line-height:1.8;padding:25px 1px 0}.demo{padding:13px;background:#3e3019;border:1px solid #9e7729;border-radius:10px;color:#ffdc98;margin-bottom:17px;font-weight:700}
-@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.two-col{grid-template-columns:1fr}}
-@media(max-width:620px){.shell{padding:18px 12px 42px}.topline{gap:13px}.panel{padding:16px 10px}.plot-shell{margin-left:-3px}.kpis{gap:9px}.kpi{padding:15px 11px}.kpi-value{font-size:21px}.brand-name{font-size:16px}.brand-tag{letter-spacing:1.1px}.btc-logo{width:45px;height:45px;font-size:30px}.title-area{margin:20px 0}th,td{padding:11px 7px;font-size:12px}}
-</style></head><body><main class="shell">
-<header class="topline"><div class="brand"><div class="btc-logo" aria-hidden="true">₿</div>
-<div><div class="brand-tag">BITCOIN · AUDIENCE INTELLIGENCE</div><div class="brand-name">BTC Audience Monitor</div></div></div>
-<div class="pill">Ostatnia aktualizacja: __UPDATED__ · PL</div></header>
-<div class="title-area"><div><p class="eyebrow">YouTube / obserwacja zainteresowania</p>
-<h1>__PAGE_TITLE__</h1><p class="subheading">Subskrybenci, wyświetlenia kanału oraz codzienne statystyki każdego publicznego filmu.</p></div>
-<a class="channel-link" href="__CHANNEL_URL__" target="_blank" rel="noopener noreferrer">Otwórz kanał YouTube ↗</a></div>
-__DEMO_ALERT__
-<section class="kpis">
-<div class="kpi"><div class="kpi-label">Aktualnie widoczni subskrybenci</div><div class="kpi-value blue">__SUBSCRIBERS__</div><div class="kpi-note">Publiczna liczba z YouTube</div></div>
-<div class="kpi"><div class="kpi-label">Wyświetlenia kanału</div><div class="kpi-value mint">__CHANNEL_VIEWS__</div><div class="kpi-note">Łączny licznik YouTube</div></div>
-<div class="kpi"><div class="kpi-label">Zmiana od pierwszego odczytu</div><div class="kpi-value __GROWTH_CLASS__">__GROWTH__</div><div class="kpi-note">Między pierwszym i ostatnim pomiarem</div></div>
-<div class="kpi"><div class="kpi-label">Monitorowane filmy</div><div class="kpi-value">__TRACKED_VIDEOS__</div><div class="kpi-note">Publiczne filmy z ostatniego odczytu</div></div>
-<div class="kpi"><div class="kpi-label">Długość obserwacji</div><div class="kpi-value">__DAYS__ <span style="font-size:14px;color:#91a6c4">dni</span></div><div class="kpi-note">Od pierwszego zapisu</div></div>
-</section>
-<section class="panel"><div class="panel-head"><div><p class="section-tag">01 / ANALIZA</p><h2>Subskrybenci i wyświetlenia kanału vs. publikacje</h2></div>
-<div class="legend"><span class="legend-item"><span class="legend-blue"></span> Subskrybenci</span>
-<span class="legend-item"><span class="legend-mint"></span> Wyświetlenia kanału</span>
-<span class="legend-item"><span class="legend-gold"></span> Premiera filmu</span></div></div>
-<div class="plot-shell">__PLOT_HTML__</div>
-<div class="hint"><b>Jak czytać wykres?</b> <b>Niebieska linia</b> oznacza subskrybentów (lewa oś); <b>turkusowa</b> – wyświetlenia całego kanału (prawa oś). <b>Złote pionowe linie</b> pokazują daty publikacji. Najedź na punkty, aby zobaczyć dokładny licznik z dnia pomiaru. Możesz wybrać ostatnie 14 / 30 / 90 dni lub całą historię.</div>
-</section>
-<section class="panel"><p class="section-tag">02 / FILMY</p><h2>Wyświetlenia wybranego filmu w czasie</h2>
-<p class="desc">Wybierz dowolny film. Każdy punkt to faktyczny odczyt licznika wyświetleń z danego dnia.</p>
-__VIDEO_PANEL__
-</section>
-<div class="two-col">
-<section class="panel"><p class="section-tag">03 / DANE</p><h2>Dzienne odczyty kanału</h2>
-<p class="desc">Pełna historia dzień po dniu, najnowsze wartości na górze.</p><div class="scroll"><table><thead><tr><th>Data</th><th>Subskrybenci</th><th>Zmiana</th><th>Wyświetlenia kanału</th><th>Filmy</th></tr></thead><tbody>__SAMPLE_ROWS__</tbody></table></div></section>
-<section class="panel"><p class="section-tag">04 / PUBLIKACJE</p><h2>Statystyki poszczególnych filmów</h2>
-<p class="desc">Liczba wyświetleń z ostatniego odczytu danego filmu. Zmiana oznacza różnicę wobec poprzedniego zarejestrowanego odczytu tego samego filmu.</p><div class="scroll"><table class="video-table"><thead><tr><th>Publikacja</th><th>Film</th><th>Wyświetlenia</th><th>Przyrost</th></tr></thead><tbody>__PUBLICATION_ROWS__</tbody></table></div></section>
-</div>
-<footer>Dane: YouTube Data API v3. Publiczna liczba subskrybentów jest zaokrąglona. Historyczne wyświetlenia pojedynczych filmów gromadzimy dopiero od pierwszego uruchomienia wersji 3.0; starsze stany nie są odtwarzane. Łączny licznik kanału może różnić się od sumy filmów (np. przez dostępność filmów i sposób liczenia Shorts). Pominiętych odczytów nie uzupełniamy sztucznie. Korelacja z publikacją nie oznacza przyczynowości.</footer>
-</main></body></html>"""
-    replacements = {
-        "__PAGE_TITLE__": title,
-        "__CHANNEL_URL__": channel_url,
-        "__UPDATED__": last.strftime("%d.%m.%Y %H:%M"),
-        "__DEMO_ALERT__": demo_alert,
-        "__SUBSCRIBERS__": spaced(counts[-1]),
-        "__CHANNEL_VIEWS__": spaced(channel_views_last) if channel_views_last is not None else "—",
-        "__TRACKED_VIDEOS__": spaced(videos_tracked),
-        "__GROWTH_CLASS__": growth_class,
-        "__GROWTH__": f"{growth:+,}".replace(",", " "),
-        "__SAMPLES__": str(len(samples)),
-        "__DAYS__": str(days_since_start),
-        "__PLOT_HTML__": plot_html,
-        "__VIDEO_PANEL__": video_panel,
-        "__SAMPLE_ROWS__": "".join(sample_rows),
-        "__PUBLICATION_ROWS__": "".join(publication_rows) if publication_rows else "<tr><td colspan='4'>Brak pobranych publikacji.</td></tr>",
-    }
-    for token, value in replacements.items():
-        page = page.replace(token, value)
-
-    html_path.parent.mkdir(parents=True, exist_ok=True)
-    html_path.write_text(page, encoding="utf-8")
-    video_csv_path = ROOT / "video_views.csv" if not demo else (csv_path.parent / "demo_video_views.csv")
-    with video_csv_path.open("w", newline="", encoding="utf-8-sig") as video_csv:
-        writer = csv.writer(video_csv, delimiter=";")
-        writer.writerow(["Data odczytu (PL)", "ID filmu", "Tytuł filmu", "Data publikacji (UTC)",
-                         "Wyświetlenia filmu", "Zmiana od poprzedniego odczytu filmu", "Timestamp UTC"])
-        for record in sorted(video_exports, key=lambda x:(x["local_date"],x["video_id"])):
-            writer.writerow([record["local_date"], record["video_id"], record["title"],
-                             record["published_at_utc"], record["view_count"],
-                             "" if record["change"] is None else record["change"], record["checked_at_utc"]])
-    with csv_path.open("w", newline="", encoding="utf-8-sig") as out:
-        writer = csv.writer(out, delimiter=";")
-        writer.writerow(["Data odczytu (PL)", "Timestamp UTC", "Subskrybenci (zaokrąglone)",
-                         "Zmiana od poprzedniego odczytu", "Wyświetlenia", "Liczba filmów"])
-        writer.writerows(exported_rows(samples))
-    print(f"Wygenerowano: {html_path}, {csv_path} i {video_csv_path}")
-
-
-def make_demo(path: Path) -> str:
-    import random
-    rnd = random.Random(20261019)
-    channel_id = "UC_DEMO_MONITOR"
-    today = datetime.now(TZ).date()
-    with closing(database(path)) as conn, conn:
-        conn.execute("DELETE FROM videos WHERE channel_id=?", (channel_id,))
-        conn.execute("DELETE FROM snapshots WHERE channel_id=?", (channel_id,))
-        conn.execute("INSERT INTO channels VALUES(?,?,?) ON CONFLICT(channel_id) DO UPDATE SET title=excluded.title",
-                     (channel_id, "PRZYKŁADOWY KANAŁ — DANE DEMO", "https://www.youtube.com/"))
-        count = 24500
-        video_days = {3, 9, 16, 24, 33, 40}
-        for i in range(45):
-            day = today - timedelta(days=44 - i)
-            count += rnd.randrange(-20, 65) + (170 if i in video_days else 0)
-            # Public counters are rounded to 3 significant figures.
-            count = (count // 100) * 100
-            ts = datetime.combine(day, datetime.min.time(), tzinfo=TZ).replace(hour=13).astimezone(timezone.utc)
-            conn.execute("INSERT INTO snapshots VALUES(?,?,?,?,?,?)", (channel_id, day.isoformat(),
-                         ts.isoformat(), count, 2200000 + i * 2000 + sum(4000 for d in video_days if d <= i), 6))
-            if i in video_days:
-                conn.execute("INSERT INTO videos VALUES(?,?,?,?)", (f"demo_{i}", channel_id,
-                             f"Przykładowy film numer {len([d for d in video_days if d<=i])}",
-                             ts.isoformat()))
-            for video_day in sorted(video_days):
-                if i >= video_day:
-                    video_id = f"demo_{video_day}"
-                    val = 750 + (i-video_day)*rnd.randint(200,500)
-                    conn.execute("""INSERT INTO video_snapshots(channel_id,video_id,local_date,checked_at_utc,view_count)
-                                    VALUES(?,?,?,?,?)""",
-                                 (channel_id, video_id, day.isoformat(), ts.isoformat(), val))
-    return channel_id
+:root{color-scheme:dark;--bg:#08111e;--panel:#111f30;--muted:#91a7c3;--border:#294158;--fg:#e8f2ff;--blue:#55a5ff;--teal:#37e0c3;--gold:#ffbf62;--red:#ff7587}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 30% 0%,#172b42 0%,#08111e 55%);color:var(--fg);font-family:Inter,Segoe UI,Arial,sans-serif}
+a{color:#86c2ff;text-decoration:none}a:hover{text-decoration:underline}.shell{max-width:1530px;margin:auto;padding:28px 25px 70px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding-bottom:20px}
+.brand{display:flex;gap:13px;align-items:center}.coin{width:53px;height:53px;background:linear-gradient(135deg,#ffcf70,#ad6c21);border-radius:16px;display:grid;place-items:center;color:#21202a;font-size:34px;font-weight:800}.eyebrow{font-size:10px;color:#d4a961;text-transform:uppercase;letter-spacing:2px;font-weight:800}.brandname{font-size:21px;font-weight:850;margin-top:3px}.tag{border:1px solid #335270;border-radius:20px;padding:8px 13px;color:#a6c1df;font-size:12px}
+h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.7px;margin:27px 0 8px}p.lead{color:#a7bed9;line-height:1.55;font-size:14px;max-width:980px;margin-bottom:26px}
+.filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0}.btn{cursor:pointer;background:#172a43;border:1px solid #31516d;border-radius:9px;color:#dcecff;padding:10px 15px;font-size:13px}.btn.active{background:#285891;border-color:#509df2}.btn:focus-visible,select:focus-visible{outline:2px solid #70b3ff;outline-offset:2px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:13px}.card{cursor:pointer;background:linear-gradient(140deg,#142740,#101c2e);border:1px solid var(--border);border-radius:15px;padding:18px;text-align:left;color:inherit;min-width:0}.card.selected{border-color:#6db9ff;box-shadow:0 0 0 1px #6db9ff inset}.card:hover{background:#192f4c}.ctitle{font-weight:770;font-size:15px;margin-bottom:7px}.tiny{font-size:11px;color:var(--muted)}.cstats{margin-top:13px;display:grid;grid-template-columns:1fr 1fr;gap:10px}.n{font-weight:820;font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}.blue{color:var(--blue)}.mint{color:var(--teal)}.gold{color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.metric{background:#13253b;border:1px solid var(--border);border-radius:13px;padding:17px}.metric .n{font-size:24px}.metric .sub{font-size:11px;color:#9eb4d2;line-height:1.5;margin-top:8px}
+.panel{background:linear-gradient(135deg,#112138,#0e1b2b);border:1px solid var(--border);border-radius:16px;padding:23px;margin-top:19px;min-width:0}.panel h2{font-size:18px;margin:0 0 7px}.help{font-size:12px;color:#9bb2d0;line-height:1.6;margin:4px 0 9px}.plot{min-height:320px;width:100%}.double{display:grid;grid-template-columns:1fr 1fr;gap:16px}.actions{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap}.picker{width:100%;max-width:760px;background:#1a304a;border:1px solid #3c5976;border-radius:9px;padding:11px;color:#e8f2ff;font-size:13px}
+.scroll{overflow:auto;max-height:430px}table{border-collapse:collapse;width:100%;font-size:12px;min-width:620px}th,td{padding:10px;border-bottom:1px solid #253a52;text-align:left}th{position:sticky;top:0;background:#192a40;color:#a8bed7;font-size:10px;letter-spacing:.7px;text-transform:uppercase}td.number{text-align:right;font-variant-numeric:tabular-nums}.foot{margin-top:24px;color:#87a2be;font-size:11px;line-height:1.7}.status{background:#18314d;border:1px solid #335779;border-radius:10px;padding:10px 14px;margin:16px 0;color:#a7ccea;font-size:12px}
+@media(max-width:850px){.shell{padding:18px 11px 40px}.grid,.double{grid-template-columns:1fr 1fr}.panel{padding:16px 10px}}@media(max-width:530px){.grid,.double{grid-template-columns:1fr}.n{font-size:20px}}
+</style><script>__PLOTLY_JS__</script></head><body><main class="shell">
+<header class="top"><div class="brand"><div class="coin">₿</div><div><div class="eyebrow">YouTube / Crypto sentiment research</div><div class="brandname">BTC Audience Monitor <span class="gold">4.0</span></div></div></div><div class="tag">Dane rzeczywiste · codzienne odczyty · PL/Global</div></header>
+<h1>Wykrywaj napływ zainteresowania kryptowalutami</h1><p class="lead">Porównuj przyrosty subskrybentów, wyświetlenia filmów i zachowanie widzów na polskich i światowych kanałach. Duże, narastające liczniki zastąpiliśmy analizą <b>zmiany tempa oglądalności</b>.</p>
+<div class="filter"><span class="tiny">Grupa:</span><button class="btn active" data-group="Wszystkie">Wszystkie</button><button class="btn" data-group="Polska">Polska</button><button class="btn" data-group="Świat">Świat</button></div>
+<div class="cards" id="cards"></div>
+<section class="panel"><h2>Porównanie kanałów — tempo zainteresowania</h2><p class="help">Krzywe porównują tempo oglądalności kanałów względem ich własnej wcześniejszej mediany, nie rozmiar kanału. Wykres zacznie się wypełniać po zebraniu co najmniej tygodnia danych dla nowych kanałów.</p><div id="comparePlot" class="plot" style="min-height:370px"></div></section>
+<section class="panel"><div class="actions"><div><h2>Wykres popularności — <span id="currentName"></span></h2><p class="help">Turkusowe słupki: nowe wyświetlenia całego kanału w danym dniu. Niebieska linia: zmiana subskrybentów. Złote pionowe linie: publikacje filmów. Uwaga: skala subskrybentów jest zaokrąglana przez YouTube.</p></div><a id="channelLink" target="_blank" rel="noopener noreferrer">Otwórz kanał ↗</a></div>
+<div class="grid" id="metrics"></div><div id="dailyPlot" class="plot" style="min-height:440px"></div></section>
+<div class="double"><section class="panel"><h2>Wyświetlenia starszych filmów</h2><p class="help">Suma przyrostów wyświetleń tych monitorowanych filmów, które miały co najmniej 7 dni w obydwu pomiarach. Pokazuje zainteresowanie katalogiem, niezależne od najnowszych premier. Dotyczy tylko śledzonych filmów.</p><div id="oldPlot" class="plot"></div></section>
+<section class="panel"><h2>Indeks zainteresowania (eksperymentalny)</h2><p class="help">Wynik 1,0 oznacza typowe tempo dla danego kanału. Obliczamy go dopiero po min. 7 wcześniejszych pomiarach; normalizujemy do mediany z maks. 30 wcześniejszych dni. Nie jest to sygnał transakcyjny.</p><div id="indexPlot" class="plot"></div></section></div>
+<section class="panel"><h2>Historia oglądalności konkretnego filmu</h2><p class="help">Każdy punkt to odczyt wyświetleń. Możesz wyszukać film i sprawdzić, czy tempo oglądalności wyraźnie przyspieszyło.</p><select id="videoPicker" class="picker" aria-label="Wybierz film"></select><div id="videoPlot" class="plot"></div></section>
+<section class="panel"><h2>Dzienna historia wybranego kanału</h2><p class="help">Brak pomiaru oznaczamy pustą wartością — nie tworzymy sztucznych danych za brakujące dni.</p><div class="scroll"><table><thead><tr><th>Data</th><th class="number">Subskrybenci</th><th class="number">Przyrost sub.</th><th class="number">Nowe wyświetlenia</th><th class="number">Starsze filmy</th><th class="number">Indeks</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<div class="status">Interpretacja: gwałtowny wzrost aktywności kilku kanałów jednocześnie może wskazywać rosnące zainteresowanie detaliczne. Nie dowodzi jednak zakupu kryptowalut. W kolejnej wersji porównamy wyniki z BTC dominance, ETH/BTC i rynkiem altcoinów.</div>
+<footer class="foot">Źródło: YouTube Data API v3. Publiczna liczba subskrybentów jest zaokrąglona (trzy cyfry znaczące). Wyświetlenia kanału obejmują różne formaty i mogą podlegać korektom YouTube. Brak danych historycznych przed pierwszym odczytem nowego kanału. Filmy: maksymalnie 300 najnowszych publicznych publikacji/kanał na pomiar, zależnie od ustawienia video_max_pages (domyślnie 6). Metryka starszych filmów oparta jest na podzbiorze monitorowanych filmów. Sam wzrost wyświetleń nie przesądza o napływie inwestorów.</footer>
+</main><script id="payload" type="application/json">__DATA_JSON__</script><script>
+(()=>{'use strict';const channels=JSON.parse(document.getElementById('payload').textContent);let group='Wszystkie';let selected=(channels.find(x=>x.title.toLowerCase().includes('phil'))||channels[0]).id;const $=id=>document.getElementById(id);const fmt=n=>n===null||n===undefined||Number.isNaN(n)?'—':new Intl.NumberFormat('pl-PL',{maximumFractionDigits:2}).format(n);const short=n=>n===null||n===undefined?'—':new Intl.NumberFormat('pl-PL',{notation:'compact',maximumFractionDigits:1}).format(n);const cd=n=>!Number.isFinite(n)?'—':(n>=0?'+':'')+fmt(n);const theme={paper_bgcolor:'#112138',plot_bgcolor:'#112138',font:{color:'#c6daf2',family:'Segoe UI,Arial'},margin:{l:65,r:65,t:28,b:52},hovermode:'x unified',legend:{orientation:'h',y:1.2},xaxis:{gridcolor:'#223a53',type:'date'},yaxis:{gridcolor:'#263951'}};const conf={responsive:true,displaylogo:false,modeBarButtonsToRemove:['lasso2d','select2d']};const days=a=>a.map(x=>x[0]);const dataMap=(obj,dates)=>dates.map(d=>obj[d]??null);function selectedChannel(){return channels.find(c=>c.id===selected)||channels[0]};function spark(c){const dates=Object.keys(c.daily_views).sort();return dates.length?c.daily_views[dates[dates.length-1]]:null};
+function drawCards(){const el=$('cards');el.innerHTML='';channels.filter(c=>group==='Wszystkie'||c.group===group).forEach(c=>{const el2=document.createElement('button');el2.type='button';el2.className='card'+(c.id===selected?' selected':'');const head=document.createElement('div');head.className='ctitle';head.textContent=c.title;const sub=document.createElement('div');sub.className='tiny';sub.textContent=c.group+' · '+c.sample_count+' dni pomiarowych';const stats=document.createElement('div');stats.className='cstats';const a=document.createElement('div');a.innerHTML='<div class="tiny">Subskrybenci</div>';const n=document.createElement('div');n.className='n blue';n.textContent=short(c.subscribers);a.appendChild(n);const b=document.createElement('div');b.innerHTML='<div class="tiny">Wyśw./dzień</div>';const v=document.createElement('div');v.className='n mint';v.textContent=short(spark(c));b.appendChild(v);stats.append(a,b);el2.append(head,sub,stats);el2.addEventListener('click',()=>{selected=c.id;drawCards();draw()});el.appendChild(el2)})}
+function addMetrics(c){const el=$('metrics');el.innerHTML='';const lastDate=c.snapshots.at(-1)?.[0];let metrics=[['Subskrybenci',fmt(c.subscribers),'publiczny licznik'],['Nowe wyświetlenia',fmt(c.daily_views[lastDate]),'od poprzedniego dnia'],['Przyrost subskrybentów',cd(c.daily_subscribers[lastDate]),'zaokrąglenie API'],['Indeks zainteresowania',c.attention[lastDate]===undefined?'Zbieramy':fmt(c.attention[lastDate])+'×','vs. wcześniejsze 30 dni']];for(let [label,num,note] of metrics){const k=document.createElement('div');k.className='metric';const lab=document.createElement('div');lab.className='tiny';lab.textContent=label;const val=document.createElement('div');val.className='n';val.textContent=num;const foot=document.createElement('div');foot.className='sub';foot.textContent=note;k.append(lab,val,foot);el.appendChild(k)}}
+function drawCompare(){const visible=channels.filter(c=>group==='Wszystkie'||c.group===group);const palette=['#58aaff','#3fddbe','#ffbd5e','#f279ae','#b98aff','#c8dd76','#e38d67'];const traces=visible.map((c,i)=>{const x=Object.keys(c.attention).sort();return {x,y:x.map(d=>c.attention[d]),type:'scatter',mode:'lines+markers',name:c.title,line:{color:palette[channels.indexOf(c)%palette.length],width:2.7},marker:{size:4}}});Plotly.react('comparePlot',traces,{...theme,height:380,yaxis:{...theme.yaxis,title:'Względne zainteresowanie (1 = poziom typowy)'},annotations:traces.every(t=>!t.x.length)?[{text:'Nowe kanały zbierają dane — do pierwszego porównania potrzeba 7+ dziennych zmian',xref:'paper',yref:'paper',x:0.5,y:0.5,showarrow:false,font:{color:'#bbcee0',size:13}}]:[]},conf)}
+function draw(){const c=selectedChannel();$('currentName').textContent=c.title;$('channelLink').href=c.url;addMetrics(c);const x=c.snapshots.map(r=>r[0]);const latest=new Date(x.at(-1)+'T12:00:00');const xstart=new Date(latest);xstart.setDate(latest.getDate()-34);const start=xstart.toISOString().slice(0,10);const td=Object.keys(c.daily_views).sort();const sd=Object.keys(c.daily_subscribers).sort();const safe=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');const subs=c.snapshots.map(r=>r[1]);const traces=[{x:td,y:td.map(d=>c.daily_views[d]),type:'bar',name:'Nowe wyświetlenia',marker:{color:'#36d8ba'},opacity:0.87,hovertemplate:'%{x}: %{y:,.0f} wyświetleń<extra></extra>'},{x:sd,y:sd.map(d=>c.daily_subscribers[d]),type:'scatter',mode:'lines+markers',name:'Przyrost subskrybentów',yaxis:'y2',line:{color:'#69b3ff',width:3},hovertemplate:'%{x}: %{y:+,.0f} subskrybentów<extra></extra>'}];const pub=c.publications.filter(p=>p.day>=start);const shapes=pub.map(p=>({type:'line',xref:'x',yref:'paper',x0:p.day,x1:p.day,y0:0,y1:1,line:{color:'#ffbb62',width:1,dash:'dash'}}));const pubdate=[...new Set(pub.map(p=>p.day))];traces.push({x:pubdate,y:pubdate.map(()=>0),mode:'markers',name:'Premiery filmów',type:'scatter',marker:{color:'#ffbf62',size:9,symbol:'triangle-up'},hovertext:pubdate.map(d=>pub.filter(p=>p.day===d).map(p=>safe(p.title)).join('<br>').slice(0,600)),hovertemplate:'%{x}<br>%{hovertext}<extra></extra>'});Plotly.react('dailyPlot',traces,{...theme,height:455,shapes,xaxis:{...theme.xaxis,range:[start,x.at(-1)]},yaxis:{...theme.yaxis,title:'Nowe wyświetlenia / dzień',rangemode:'tozero'},yaxis2:{title:'Przyrost sub.',overlaying:'y',side:'right',showgrid:false,color:'#8ec4ff'}},conf);
+const od=Object.keys(c.old_video_views).sort();Plotly.react('oldPlot',[{x:od,y:od.map(d=>c.old_video_views[d]),type:'bar',marker:{color:'#58bdf0'},name:'Wyświetlenia starszych'}],{...theme,height:325,xaxis:{...theme.xaxis,range:[start,x.at(-1)]},yaxis:{...theme.yaxis,title:'Przyrost wyświetleń',rangemode:'tozero'},showlegend:false},conf);
+const ids=Object.keys(c.attention).sort();Plotly.react('indexPlot',[{x:ids,y:ids.map(d=>c.attention[d]),type:'scatter',mode:'lines+markers',line:{color:'#f9ba62',width:3},name:'Indeks'}, {x:[start,x.at(-1)],y:[1,1],type:'scatter',mode:'lines',line:{color:'#7a90aa',width:1,dash:'dash'},name:'Poziom typowy'}],{...theme,height:325,xaxis:{...theme.xaxis,range:[start,x.at(-1)]},yaxis:{...theme.yaxis,title:'Wielokrotność poziomu',rangemode:'tozero'}},conf);
+const body=$('rows');body.innerHTML='';for(const r of [...c.snapshots].reverse().slice(0,120)){const day=r[0];const tr=document.createElement('tr');for(const val of [day,fmt(r[1]),cd(c.daily_subscribers[day]),fmt(c.daily_views[day]),fmt(c.old_video_views[day]),fmt(c.attention[day])]){const cell=document.createElement('td');cell.textContent=val;tr.appendChild(cell)}body.append(tr)};
+const pick=$('videoPicker');pick.innerHTML='';for(const v of c.videos){const opt=document.createElement('option');opt.value=v.id;opt.textContent=v.title.slice(0,115)+' ('+fmt(v.views)+' wyśw.)';pick.appendChild(opt)};function plotVideo(){const vid=c.videos.find(v=>v.id===pick.value);const rows=vid?.samples||[];Plotly.react('videoPlot',[{x:days(rows),y:rows.map(r=>r[1]),type:'scatter',mode:'lines+markers',line:{color:'#55a5ff',width:3},name:'Wyświetlenia narastająco'}],{...theme,height:345,showlegend:false,yaxis:{...theme.yaxis,title:'Wyświetlenia filmu'},annotations:rows.length?[]:[{text:'Brak historii odczytów dla tego filmu',xref:'paper',yref:'paper',x:0.5,y:0.5,showarrow:false,font:{color:'#9bb2d0'}}]},conf)}pick.onchange=plotVideo;plotVideo();}
+for(const btn of document.querySelectorAll('[data-group]')){btn.onclick=()=>{group=btn.dataset.group;for(const b of document.querySelectorAll('[data-group]'))b.classList.toggle('active',b===btn);if(!channels.some(c=>c.id===selected&&(group==='Wszystkie'||c.group===group)))selected=(channels.find(c=>c.group===group)||channels[0]).id;drawCards();draw();drawCompare()}}
+drawCards();draw();drawCompare();})();</script></body></html>'''
+    page=template.replace("__PLOTLY_JS__",get_plotlyjs()).replace("__DATA_JSON__",payload)
+    output=output or ROOT/"index.html"
+    output.write_text(page,encoding="utf-8")
+    all_export(db_path)
+    print(f"[OK] Wygenerowano dashboard dla {len(items)} kanałów: {output}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Dzienny monitor kanału YouTube + wykres i eksport CSV")
-    action = parser.add_mutually_exclusive_group()
-    action.add_argument("--collect", action="store_true", help="Pobierz dane z YouTube i odśwież wykres (domyślne)")
-    action.add_argument("--render", action="store_true", help="Odśwież wykres wyłącznie z lokalnych danych")
-    action.add_argument("--demo", action="store_true", help="Wygeneruj demonstrację na fikcyjnych danych")
-    args = parser.parse_args()
+    parser=argparse.ArgumentParser(description="BTC Audience Monitor 4.0 — porównanie kanałów krypto")
+    parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
+    parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
+    args=parser.parse_args()
     try:
-        if args.demo:
-            path = DATA_DIR / "demo.sqlite"
-            channel_id = make_demo(path)
-            render(db_path=path, html_path=ROOT / "demo.html", csv_path=ROOT / "demo.csv",
-                   demo=True, channel_id=channel_id)
-        elif args.render:
-            render()
-        else:
-            channel_id = collect()
-            render(channel_id=channel_id)
-    except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
-        print("BŁĄD:", exc, file=sys.stderr)
+        if not args.render:
+            collect_all()
+        render_portal()
+    except (OSError,RuntimeError,ValueError,sqlite3.Error) as exc:
+        print("BŁĄD:",exc,file=sys.stderr)
         sys.exit(1)
-
 
 if __name__ == "__main__":
     main()
