@@ -456,6 +456,7 @@ def portfolio(db_path: Path = DB_PATH) -> list[dict]:
                     score_pieces.append((0.15, max(0, subscriber_delta[d]) / median(prior_subs)))
                 if score_pieces:
                     attention[d] = round(sum(weight*min(val,8) for weight,val in score_pieces) / sum(w for w,_ in score_pieces), 3)
+            interest_v42, interest_views_v42, interest_subs_v42, interest_quality_v42 = interest_signals(samples, views_delta)
             latest = samples[-1]
             video_data = []
             for v in videos[:150]:
@@ -472,11 +473,80 @@ def portfolio(db_path: Path = DB_PATH) -> list[dict]:
                 "snapshots":[[s["local_date"],s["subscriber_count"],s.get("view_count")] for s in samples[-180:]],
                 "daily_subscribers":subscriber_delta, "daily_views":views_delta,
                 "old_video_views":old_views, "attention":attention,
+                "interest_v42":interest_v42, "interest_views_v42":interest_views_v42,
+                "interest_subs_v42":interest_subs_v42, "interest_quality_v42":interest_quality_v42,
                 "publications":[{"day":datetime.fromisoformat(v["published_at_utc"]).astimezone(TZ).date().isoformat(),
                                  "title":v["title"],"id":v["video_id"]} for v in videos[:150]],
                 "videos":video_data,
             })
     return output
+
+
+# -------- VERSION 4.2: GROUP INTEREST INDEX / RELIABLE DAILY SIGNALS --------
+def interest_signals(samples: list[dict], view_changes: dict) -> tuple[dict, dict, dict, dict]:
+    """Normalize each channel to its own earlier activity.
+
+    We do not synthesize missing daily measurements, compare nonconsecutive views,
+    or interpret rounded subscriber counts as precise user acquisition.
+    Index 100 = channel's own earlier median daily view increase.
+    If a reliable 7-day subscribers baseline is available, weights are 80% views,
+    20% subs; otherwise views-only (indicated explicitly in quality labels).
+    """
+    from datetime import date
+
+    subs = {r["local_date"]: int(r["subscriber_count"]) for r in samples}
+    dates = sorted(subs)
+    week_sub = {}
+    for d in dates:
+        old = (date.fromisoformat(d) - timedelta(days=7)).isoformat()
+        if old in subs:
+            week_sub[d] = subs[d] - subs[old]
+
+    result, view_ratio, sub_ratio, quality = {}, {}, {}, {}
+    for d in sorted(view_changes):
+        today = date.fromisoformat(d)
+        current = view_changes[d]
+        if current is None or current < 0:  # Youtube corrections are not loss of interest
+            continue
+        earlier = [v for k, v in view_changes.items()
+                   if 0 < (today - date.fromisoformat(k)).days <= 28 and v is not None and v >= 0]
+        if len(earlier) < 7 or median(earlier) <= 0:
+            continue
+        vratio = min(6.0, current / median(earlier))
+        sratio = None
+        if d in week_sub and week_sub[d] >= 0:
+            earlier_s = [v for k, v in week_sub.items()
+                         if 0 < (today - date.fromisoformat(k)).days <= 28 and v >= 0]
+            if len(earlier_s) >= 7 and median(earlier_s) > 0:
+                sratio = min(6.0, week_sub[d] / median(earlier_s))
+        ratio = (0.8 * vratio + 0.2 * sratio) if sratio is not None else vratio
+        result[d] = round(100.0 * ratio, 1)
+        view_ratio[d] = round(100.0 * vratio, 1)
+        if sratio is not None:
+            sub_ratio[d] = round(100.0 * sratio, 1)
+        quality[d] = ("pełniejszy" if len(earlier) >= 21 else "wstępny") + (" / wyświetlenia + subskrypcje" if sratio is not None else " / tylko wyświetlenia")
+    return result, view_ratio, sub_ratio, quality
+
+
+def market_index(channels: list[dict]) -> list[dict]:
+    """Unweighted median across active channels per group, min. two channels.
+    Date is left empty if coverage is insufficient; avoids false trend lines.
+    """
+    groups = {"Polska": [c for c in channels if c["group"] == "Polska"],
+              "Świat": [c for c in channels if c["group"] == "Świat"]}
+    dates = sorted({d for c in channels for d in (s[0] for s in c["snapshots"])})
+    rows = []
+    for date in dates:
+        row = {"date": date}
+        for label, key in [("Polska", "pl"), ("Świat", "world")]:
+            present = [c["interest_v42"][date] for c in groups[label]
+                       if date in c["interest_v42"]]
+            row[key] = round(median(present), 1) if len(present) >= 2 else None
+            row[key + "_n"] = len(present)
+            row[key + "_total"] = len(groups[label])
+            row[key + "_rising"] = sum(v >= 150 for v in present)
+        rows.append(row)
+    return rows
 
 
 def all_export(db_path: Path = DB_PATH) -> None:
@@ -565,6 +635,38 @@ def historical_by_handle(db_path: Path) -> dict[str, list[dict]]:
     return dict(result)
 
 
+def monthly_market_index(channels: list[dict]) -> list[dict]:
+    """Separate retrospective MONTHLY comparison from the imported external data.
+
+    It is intentionally not merged into the more precise daily index.
+    Uses the entire available monthly source series as channel baseline.
+    """
+    monthly_by_group = {"Polska": defaultdict(list), "Świat": defaultdict(list)}
+    for c in channels:
+        group = c.get("group")
+        if group not in monthly_by_group:
+            continue
+        records = [r for r in c.get("archive", [])
+                   if r.get("kind") == "month" and isinstance(r.get("view_gain"), (int, float)) and r["view_gain"] >= 0]
+        if len(records) < 6:
+            continue
+        base = median(r["view_gain"] for r in records)
+        if base <= 0:
+            continue
+        for record in records:
+            monthly_by_group[group][record["from"][:7]].append(round(min(600.0, record["view_gain"] * 100.0/base),1))
+    months = sorted(set(monthly_by_group["Polska"]) | set(monthly_by_group["Świat"]))
+    out = []
+    for month in months:
+        row = {"month": month+"-01"}
+        for group,key in [("Polska", "pl"), ("Świat", "world")]:
+            v=monthly_by_group[group].get(month, [])
+            row[key] = round(median(v),1) if len(v)>=2 else None
+            row[key+"_n"] = len(v)
+        out.append(row)
+    return out
+
+
 def render_portal(db_path: Path = DB_PATH, output: Path | None = None) -> None:
     from plotly.offline import get_plotlyjs
     items=portfolio(db_path)
@@ -573,10 +675,16 @@ def render_portal(db_path: Path = DB_PATH, output: Path | None = None) -> None:
     history = historical_by_handle(db_path)
     for channel in items:
         channel["archive"] = history.get(archive_handle_for_channel(channel) or "", [])
+    monthly_rows = monthly_market_index(items)
+    monthly_payload = json.dumps(monthly_rows,ensure_ascii=False,separators=(",",":"))
+    monthly_payload = monthly_payload.replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    market_rows = market_index(items)
+    market_payload = json.dumps(market_rows, ensure_ascii=False, separators=(",", ":"))
+    market_payload = market_payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     payload = json.dumps(items,ensure_ascii=False,separators=(",",":"))
     payload = payload.replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     template = r'''<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BTC Audience Monitor 4.1 — Retail Attention</title>
+<title>BTC Audience Monitor 4.2 — Retail Attention</title>
 <style>
 :root{color-scheme:dark;--bg:#08111e;--panel:#111f30;--muted:#91a7c3;--border:#294158;--fg:#e8f2ff;--blue:#55a5ff;--teal:#37e0c3;--gold:#ffbf62;--red:#ff7587}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 30% 0%,#172b42 0%,#08111e 55%);color:var(--fg);font-family:Inter,Segoe UI,Arial,sans-serif}
@@ -590,23 +698,30 @@ h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.7px;margin:27px 0 8px}p.lead{
 .panel{background:linear-gradient(135deg,#112138,#0e1b2b);border:1px solid var(--border);border-radius:16px;padding:23px;margin-top:19px;min-width:0}.panel h2{font-size:18px;margin:0 0 7px}.help{font-size:12px;color:#9bb2d0;line-height:1.6;margin:4px 0 9px}.plot{min-height:320px;width:100%}.double{display:grid;grid-template-columns:1fr 1fr;gap:16px}.actions{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap}.picker{width:100%;max-width:760px;background:#1a304a;border:1px solid #3c5976;border-radius:9px;padding:11px;color:#e8f2ff;font-size:13px}
 .scroll{overflow:auto;max-height:430px}table{border-collapse:collapse;width:100%;font-size:12px;min-width:620px}th,td{padding:10px;border-bottom:1px solid #253a52;text-align:left}th{position:sticky;top:0;background:#192a40;color:#a8bed7;font-size:10px;letter-spacing:.7px;text-transform:uppercase}td.number{text-align:right;font-variant-numeric:tabular-nums}.foot{margin-top:24px;color:#87a2be;font-size:11px;line-height:1.7}.status{background:#18314d;border:1px solid #335779;border-radius:10px;padding:10px 14px;margin:16px 0;color:#a7ccea;font-size:12px}
 @media(max-width:850px){.shell{padding:18px 11px 40px}.grid,.double{grid-template-columns:1fr 1fr}.panel{padding:16px 10px}}@media(max-width:530px){.grid,.double{grid-template-columns:1fr}.n{font-size:20px}}
+.plot-title{font-size:15px;margin:26px 0 6px;color:#dcecff}.market-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}.market-stat{border:1px solid #33516b;border-radius:12px;background:#142b44;padding:16px}.market-stat .value{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;margin:5px 0}.market-stat .hint{font-size:12px;color:#acc3d8}@media(max-width:600px){.market-stats{grid-template-columns:1fr}}
 </style><script>__PLOTLY_JS__</script></head><body><main class="shell">
-<header class="top"><div class="brand"><div class="coin">₿</div><div><div class="eyebrow">YouTube / Crypto sentiment research</div><div class="brandname">BTC Audience Monitor <span class="gold">4.1</span></div></div></div><div class="tag">Dane rzeczywiste · codzienne odczyty · PL/Global</div></header>
+<header class="top"><div class="brand"><div class="coin">₿</div><div><div class="eyebrow">YouTube / Crypto sentiment research</div><div class="brandname">BTC Audience Monitor <span class="gold">4.2</span></div></div></div><div class="tag">Dane rzeczywiste · codzienne odczyty · PL/Global</div></header>
 <h1>Wykrywaj napływ zainteresowania kryptowalutami</h1><p class="lead">Porównuj przyrosty subskrybentów, wyświetlenia filmów i zachowanie widzów na polskich i światowych kanałach. Duże, narastające liczniki zastąpiliśmy analizą <b>zmiany tempa oglądalności</b>.</p>
 <div class="filter"><span class="tiny">Grupa:</span><button class="btn active" data-group="Wszystkie">Wszystkie</button><button class="btn" data-group="Polska">Polska</button><button class="btn" data-group="Świat">Świat</button></div>
 <div class="cards" id="cards"></div>
-<section class="panel"><h2>Porównanie kanałów — tempo zainteresowania</h2><p class="help">Krzywe porównują tempo oglądalności kanałów względem ich własnej wcześniejszej mediany, nie rozmiar kanału. Wykres zacznie się wypełniać po zebraniu co najmniej tygodnia danych dla nowych kanałów.</p><div id="comparePlot" class="plot" style="min-height:370px"></div></section>
+<section class="panel"><div class="actions"><div><h2>Indeks popularności rynku krypto — Polska i świat</h2><p class="help">Punkt odniesienia <b>100</b> = własne typowe tempo oglądalności kanału z poprzednich 28 dni. Osobno normalizujemy każdy kanał, a indeks regionu to mediana dostępnych wyników; potrzeba min. 2 kanałów na region. Gdy dostępna jest wiarygodna 7-dniowa dynamika subskrypcji, uwzględniamy ją w 20%, inaczej wynik opiera się wyłącznie na wyświetleniach. Do wyliczeń wymagamy min. 7 wcześniejszych pomiarów. Pierwsze wyniki są wstępne.</p></div><span class="tag">100 = typowe tempo</span></div><div class="market-stats" id="marketStats"></div><div id="marketPlot" class="plot" style="min-height:450px"></div><p class="help">Puste fragmenty oznaczają za mało danych. Wskaźnik pokazuje zainteresowanie treściami, a nie rzeczywistą liczbę inwestorów czy sygnał transakcyjny.</p></section>
+<section class="panel"><h2>Indeks historyczny — Polska i świat, miesiąc po miesiącu</h2><p class="help">Dane miesięczne z zaimportowanego archiwum vidIQ / Social Blade. <b>100 pkt = mediana miesięcznego przyrostu wyświetleń danego kanału</b> w dostępnych miesiącach. Każdy kanał ma jednakową wagę, a grupa potrzebuje min. 2 kanałów. Dane orientacyjne i zaokrąglone; <b>nie łączymy ich z dokładniejszym indeksem dziennym</b>. Gotowy na Krypto nie ma pełnej 12-miesięcznej serii miesięcznej i nie jest uwzględniony w tym wykresie.</p><div id="monthlyMarketPlot" class="plot" style="min-height:380px"></div></section>
+<section class="panel"><h2>Porównanie 7 kanałów — indeks popularności</h2><p class="help">Każdy kanał ma osobny indeks, w którym 100 oznacza typowy poziom. Duże kanały nie dominują tylko z powodu rozmiaru. Potrzeba minimum 7 wcześniejszych pomiarów dziennych.</p><div id="comparePlot" class="plot" style="min-height:370px"></div></section>
 <section class="panel"><h2>Archiwum 12 miesięcy — względna popularność kanałów</h2><p class="help">Miesięczne przyrosty wyświetleń, znormalizowane osobno dla każdego kanału (1,0× = mediana jego dostępnych miesięcy). <b>Dane zewnętrzne, orientacyjne</b> — nie są to pomiary dzienne ani archiwum pojedynczych filmów. Gotowy na Krypto ma na razie tylko krótką serię dzienną, dlatego nie występuje w tym porównaniu.</p><div id="archiveComparePlot" class="plot" style="min-height:365px"></div></section>
-<section class="panel"><div class="actions"><div><h2>Wykres popularności — <span id="currentName"></span></h2><p class="help">Turkusowe słupki: nowe wyświetlenia całego kanału w danym dniu. Niebieska linia: zmiana subskrybentów. Złote pionowe linie: publikacje filmów. Uwaga: skala subskrybentów jest zaokrąglana przez YouTube.</p></div><a id="channelLink" target="_blank" rel="noopener noreferrer">Otwórz kanał ↗</a></div>
-<div class="grid" id="metrics"></div><div id="dailyPlot" class="plot" style="min-height:440px"></div></section>
+<section class="panel"><div class="actions"><div><h2>Analiza kanału — <span id="currentName"></span></h2><p class="help">Wybierz kanał z kart powyżej albo z listy poniżej. Każdy ma osobny przebieg wyświetleń i subskrybentów na osi czasu.</p></div><a id="channelLink" target="_blank" rel="noopener noreferrer">Otwórz kanał ↗</a></div>
+<div class="filter"><label for="channelPicker" class="tiny">Kanał:</label><select id="channelPicker" class="picker" aria-label="Wybierz monitorowany kanał"></select></div>
+<div class="grid" id="metrics"></div>
+<h3 class="plot-title">Nowe wyświetlenia kanału — dziennie</h3><p class="help">Turkusowe słupki to przyrost wyświetleń między kolejnymi dniami, nie suma od założenia kanału. Niebieska linia to 7-dniowa średnia (tylko przy kompletnych danych). Złote kreski oznaczają publikacje filmów.</p><div id="dailyPlot" class="plot" style="min-height:440px"></div>
+<h3 class="plot-title">Subskrybenci — liczba na osi czasu</h3><p class="help">Niebieska linia przedstawia rzeczywiste odczyty publicznego licznika. YouTube zaokrągla duże liczby subskrybentów, dlatego niewielkie przyrosty mogą być niewidoczne.</p><div id="subsPlot" class="plot" style="min-height:380px"></div>
+<h3 class="plot-title">Wyświetlenia kanału — licznik narastający</h3><p class="help">Dodatkowy widok licznika łącznych wyświetleń, przydatny do porównania z dzienną dynamiką.</p><div id="totalViewsPlot" class="plot" style="min-height:340px"></div></section>
 <div class="double"><section class="panel"><h2>Wyświetlenia starszych filmów</h2><p class="help">Suma przyrostów wyświetleń tych monitorowanych filmów, które miały co najmniej 7 dni w obydwu pomiarach. Pokazuje zainteresowanie katalogiem, niezależne od najnowszych premier. Dotyczy tylko śledzonych filmów.</p><div id="oldPlot" class="plot"></div></section>
-<section class="panel"><h2>Indeks zainteresowania (eksperymentalny)</h2><p class="help">Wynik 1,0 oznacza typowe tempo dla danego kanału. Obliczamy go dopiero po min. 7 wcześniejszych pomiarach; normalizujemy do mediany z maks. 30 wcześniejszych dni. Nie jest to sygnał transakcyjny.</p><div id="indexPlot" class="plot"></div></section></div>
+<section class="panel"><h2>Indeks pojedynczego kanału</h2><p class="help">100 oznacza typowe tempo. Dzienna aktywność porównywana jest z medianą poprzednich 28 dni, po minimum 7 wcześniejszych dniach. Wstępny wskaźnik bazuje na oglądalności; przy dostępnej 7-dniowej historii subskrypcji uwzględnia też jej dynamikę. Nie jest to sygnał transakcyjny.</p><div id="indexPlot" class="plot"></div></section></div>
 <section class="panel"><h2>Archiwum — <span id="archiveName"></span></h2><p class="help">Dane zaimportowane z vidIQ / Social Blade. <b>Słupki turkusowe</b> pokazują przyrost wyświetleń w pełnym miesiącu (lub pojedynczym dniu dla Gotowy na Krypto); <b>linia niebieska</b> oznacza przyrost subskrybentów, jeśli jest dostępny. Miesięcy nie przeliczamy na sztuczne dni. Dane mogą być zaokrąglone i korygowane przez źródło.</p><div id="archivePlot" class="plot" style="min-height:355px"></div><div class="scroll"><table><thead><tr><th>Okres</th><th>Dokładność</th><th>Wyświetlenia (+)</th><th>Subskrybenci (+)</th><th>Źródło</th></tr></thead><tbody id="archiveRows"></tbody></table></div></section>
 <section class="panel"><h2>Historia oglądalności konkretnego filmu</h2><p class="help">Każdy punkt to odczyt wyświetleń. Możesz wyszukać film i sprawdzić, czy tempo oglądalności wyraźnie przyspieszyło.</p><select id="videoPicker" class="picker" aria-label="Wybierz film"></select><div id="videoPlot" class="plot"></div></section>
 <section class="panel"><h2>Dzienna historia wybranego kanału</h2><p class="help">Brak pomiaru oznaczamy pustą wartością — nie tworzymy sztucznych danych za brakujące dni.</p><div class="scroll"><table><thead><tr><th>Data</th><th class="number">Subskrybenci</th><th class="number">Przyrost sub.</th><th class="number">Nowe wyświetlenia</th><th class="number">Starsze filmy</th><th class="number">Indeks</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <div class="status">Interpretacja: gwałtowny wzrost aktywności kilku kanałów jednocześnie może wskazywać rosnące zainteresowanie detaliczne. Nie dowodzi jednak zakupu kryptowalut. W kolejnej wersji porównamy wyniki z BTC dominance, ETH/BTC i rynkiem altcoinów.</div>
-<footer class="foot">Źródła: bieżące odczyty YouTube Data API v3; dane archiwalne zewnętrzne (vidIQ / Social Blade), okresowe i zaokrąglone, w odrębnej tabeli. Publiczna liczba subskrybentów jest zaokrąglona (trzy cyfry znaczące). Wyświetlenia kanału obejmują różne formaty i mogą podlegać korektom YouTube. Brak danych historycznych przed pierwszym odczytem nowego kanału. Filmy: maksymalnie 300 najnowszych publicznych publikacji/kanał na pomiar, zależnie od ustawienia video_max_pages (domyślnie 6). Metryka starszych filmów oparta jest na podzbiorze monitorowanych filmów. Sam wzrost wyświetleń nie przesądza o napływie inwestorów.</footer>
-</main><script id="payload" type="application/json">__DATA_JSON__</script><script>
+<footer class="foot">Indeks 4.2 jest wskaźnikiem eksperymentalnym, a nie miarą rzeczywistego napływu inwestorów. Składa się z tempa dziennych wyświetleń (80%) i — gdy dane na to pozwalają — siedmiodniowej dynamiki subskrypcji (20%). Brak wystarczającej historii subskrypcji oznacza indeks wyłącznie z oglądalności. Porównanie grup wymaga co najmniej dwóch kanałów z wynikiem z danego dnia. Szacunki historyczne miesięczne nie są używane do wyliczenia dziennego indeksu. Źródła: bieżące odczyty YouTube Data API v3; dane archiwalne zewnętrzne (vidIQ / Social Blade), okresowe i zaokrąglone, w odrębnej tabeli. Publiczna liczba subskrybentów jest zaokrąglona (trzy cyfry znaczące). Wyświetlenia kanału obejmują różne formaty i mogą podlegać korektom YouTube. Brak danych historycznych przed pierwszym odczytem nowego kanału. Filmy: maksymalnie 300 najnowszych publicznych publikacji/kanał na pomiar, zależnie od ustawienia video_max_pages (domyślnie 6). Metryka starszych filmów oparta jest na podzbiorze monitorowanych filmów. Sam wzrost wyświetleń nie przesądza o napływie inwestorów.</footer>
+</main><script id="payload" type="application/json">__DATA_JSON__</script><script id="market-data" type="application/json">__MARKET_JSON__</script><script id="monthly-data" type="application/json">__MONTHLY_JSON__</script><script>
 (()=>{'use strict';const channels=JSON.parse(document.getElementById('payload').textContent);let group='Wszystkie';let selected=(channels.find(x=>x.title.toLowerCase().includes('phil'))||channels[0]).id;const $=id=>document.getElementById(id);const fmt=n=>n===null||n===undefined||Number.isNaN(n)?'—':new Intl.NumberFormat('pl-PL',{maximumFractionDigits:2}).format(n);const short=n=>n===null||n===undefined?'—':new Intl.NumberFormat('pl-PL',{notation:'compact',maximumFractionDigits:1}).format(n);const cd=n=>!Number.isFinite(n)?'—':(n>=0?'+':'')+fmt(n);const theme={paper_bgcolor:'#112138',plot_bgcolor:'#112138',font:{color:'#c6daf2',family:'Segoe UI,Arial'},margin:{l:65,r:65,t:28,b:52},hovermode:'x unified',legend:{orientation:'h',y:1.2},xaxis:{gridcolor:'#223a53',type:'date'},yaxis:{gridcolor:'#263951'}};const conf={responsive:true,displaylogo:false,modeBarButtonsToRemove:['lasso2d','select2d']};const days=a=>a.map(x=>x[0]);const dataMap=(obj,dates)=>dates.map(d=>obj[d]??null);function selectedChannel(){return channels.find(c=>c.id===selected)||channels[0]};function spark(c){const dates=Object.keys(c.daily_views).sort();return dates.length?c.daily_views[dates[dates.length-1]]:null};
 function archiveRows(c,kind){return (c.archive||[]).filter(r=>r.kind===kind).sort((a,b)=>a.from.localeCompare(b.from))}
 function medianValues(vals){vals=vals.filter(n=>Number.isFinite(n)).sort((a,b)=>a-b);if(!vals.length)return null;const m=Math.floor(vals.length/2);return vals.length%2?vals[m]:(vals[m-1]+vals[m])/2}
@@ -614,15 +729,131 @@ function drawArchiveCompare(){const visible=channels.filter(c=>group==='Wszystki
 function drawArchive(c){$('archiveName').textContent=c.title;const monthly=archiveRows(c,'month');const daily=archiveRows(c,'day');const a=monthly.length?monthly:daily;const type=monthly.length?'miesiąc':'dzień';const traces=[{x:a.map(r=>r.from),y:a.map(r=>r.view_gain),type:'bar',marker:{color:'#36d8ba'},name:'Nowe wyświetlenia / '+type,customdata:a.map(r=>r.view_gain_display),hovertemplate:'%{x}<br>Wyświetlenia: %{customdata}<extra></extra>'}];if(a.some(r=>r.sub_gain!==null))traces.push({x:a.map(r=>r.from),y:a.map(r=>r.sub_gain),type:'scatter',mode:'lines+markers',yaxis:'y2',line:{color:'#6db8ff',width:2.5},name:'Przyrost subskrybentów',customdata:a.map(r=>r.sub_gain_display),hovertemplate:'%{x}<br>Subskrypcje: %{customdata}<extra></extra>'});Plotly.react('archivePlot',traces,{...theme,height:380,yaxis:{...theme.yaxis,title:'Wyświetlenia / '+type},yaxis2:{title:'Przyrost sub.',side:'right',overlaying:'y',showgrid:false,color:'#8ec4ff'},annotations:a.length?[]:[{text:'Brak danych archiwalnych dla tego kanału',xref:'paper',yref:'paper',x:0.5,y:0.5,showarrow:false,font:{color:'#bbcee0'}}]},conf);const el=$('archiveRows');el.innerHTML='';for(const r of [...(c.archive||[])].sort((a,b)=>b.from.localeCompare(a.from))){const tr=document.createElement('tr');for(const val of [r.kind==='month'?r.from.slice(0,7):r.from,r.kind==='month'?'Miesięczne':'Dzienne',r.view_gain_display||'—',r.sub_gain_display||'—']){const td=document.createElement('td');td.textContent=val;tr.appendChild(td)}const td=document.createElement('td');const link=document.createElement('a');link.textContent=r.source.includes('vidiq')?'vidIQ':'Social Blade';link.href=r.source;link.target='_blank';link.rel='noopener noreferrer';td.appendChild(link);tr.appendChild(td);el.appendChild(tr)}}
 function drawCards(){const el=$('cards');el.innerHTML='';channels.filter(c=>group==='Wszystkie'||c.group===group).forEach(c=>{const el2=document.createElement('button');el2.type='button';el2.className='card'+(c.id===selected?' selected':'');const head=document.createElement('div');head.className='ctitle';head.textContent=c.title;const sub=document.createElement('div');sub.className='tiny';sub.textContent=c.group+' · '+c.sample_count+' dni pomiarowych';const stats=document.createElement('div');stats.className='cstats';const a=document.createElement('div');a.innerHTML='<div class="tiny">Subskrybenci</div>';const n=document.createElement('div');n.className='n blue';n.textContent=short(c.subscribers);a.appendChild(n);const b=document.createElement('div');b.innerHTML='<div class="tiny">Wyśw./dzień</div>';const v=document.createElement('div');v.className='n mint';v.textContent=short(spark(c));b.appendChild(v);stats.append(a,b);el2.append(head,sub,stats);el2.addEventListener('click',()=>{selected=c.id;drawCards();draw()});el.appendChild(el2)})}
 function addMetrics(c){const el=$('metrics');el.innerHTML='';const lastDate=c.snapshots.at(-1)?.[0];let metrics=[['Subskrybenci',fmt(c.subscribers),'publiczny licznik'],['Nowe wyświetlenia',fmt(c.daily_views[lastDate]),'od poprzedniego dnia'],['Przyrost subskrybentów',cd(c.daily_subscribers[lastDate]),'zaokrąglenie API'],['Indeks zainteresowania',c.attention[lastDate]===undefined?'Zbieramy':fmt(c.attention[lastDate])+'×','vs. wcześniejsze 30 dni']];for(let [label,num,note] of metrics){const k=document.createElement('div');k.className='metric';const lab=document.createElement('div');lab.className='tiny';lab.textContent=label;const val=document.createElement('div');val.className='n';val.textContent=num;const foot=document.createElement('div');foot.className='sub';foot.textContent=note;k.append(lab,val,foot);el.appendChild(k)}}
-function drawCompare(){const visible=channels.filter(c=>group==='Wszystkie'||c.group===group);const palette=['#58aaff','#3fddbe','#ffbd5e','#f279ae','#b98aff','#c8dd76','#e38d67'];const traces=visible.map((c,i)=>{const x=Object.keys(c.attention).sort();return {x,y:x.map(d=>c.attention[d]),type:'scatter',mode:'lines+markers',name:c.title,line:{color:palette[channels.indexOf(c)%palette.length],width:2.7},marker:{size:4}}});Plotly.react('comparePlot',traces,{...theme,height:380,yaxis:{...theme.yaxis,title:'Względne zainteresowanie (1 = poziom typowy)'},annotations:traces.every(t=>!t.x.length)?[{text:'Nowe kanały zbierają dane — do pierwszego porównania potrzeba 7+ dziennych zmian',xref:'paper',yref:'paper',x:0.5,y:0.5,showarrow:false,font:{color:'#bbcee0',size:13}}]:[]},conf)}
+function drawCompare(){const visible=channels.filter(c=>group==='Wszystkie'||c.group===group);const palette=['#58aaff','#3fddbe','#ffbd5e','#f279ae','#b98aff','#c8dd76','#e38d67'];const traces=visible.map((c,i)=>{const x=Object.keys(c.interest_v42).sort();return {x,y:x.map(d=>c.interest_v42[d]),type:'scatter',mode:'lines+markers',name:c.title,line:{color:palette[channels.indexOf(c)%palette.length],width:2.7},marker:{size:4}}});Plotly.react('comparePlot',traces,{...theme,height:380,yaxis:{...theme.yaxis,title:'Indeks (100 = typowe zainteresowanie)'},annotations:traces.every(t=>!t.x.length)?[{text:'Nowe kanały zbierają dane — do pierwszego porównania potrzeba 7+ dziennych zmian',xref:'paper',yref:'paper',x:0.5,y:0.5,showarrow:false,font:{color:'#bbcee0',size:13}}]:[]},conf)}
 function draw(){const c=selectedChannel();drawArchive(c);$('currentName').textContent=c.title;$('channelLink').href=c.url;addMetrics(c);const x=c.snapshots.map(r=>r[0]);const latest=new Date(x.at(-1)+'T12:00:00');const xstart=new Date(latest);xstart.setDate(latest.getDate()-34);const start=xstart.toISOString().slice(0,10);const td=Object.keys(c.daily_views).sort();const sd=Object.keys(c.daily_subscribers).sort();const safe=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');const subs=c.snapshots.map(r=>r[1]);const traces=[{x:td,y:td.map(d=>c.daily_views[d]),type:'bar',name:'Nowe wyświetlenia',marker:{color:'#36d8ba'},opacity:0.87,hovertemplate:'%{x}: %{y:,.0f} wyświetleń<extra></extra>'},{x:sd,y:sd.map(d=>c.daily_subscribers[d]),type:'scatter',mode:'lines+markers',name:'Przyrost subskrybentów',yaxis:'y2',line:{color:'#69b3ff',width:3},hovertemplate:'%{x}: %{y:+,.0f} subskrybentów<extra></extra>'}];const pub=c.publications.filter(p=>p.day>=start);const shapes=pub.map(p=>({type:'line',xref:'x',yref:'paper',x0:p.day,x1:p.day,y0:0,y1:1,line:{color:'#ffbb62',width:1,dash:'dash'}}));const pubdate=[...new Set(pub.map(p=>p.day))];traces.push({x:pubdate,y:pubdate.map(()=>0),mode:'markers',name:'Premiery filmów',type:'scatter',marker:{color:'#ffbf62',size:9,symbol:'triangle-up'},hovertext:pubdate.map(d=>pub.filter(p=>p.day===d).map(p=>safe(p.title)).join('<br>').slice(0,600)),hovertemplate:'%{x}<br>%{hovertext}<extra></extra>'});Plotly.react('dailyPlot',traces,{...theme,height:455,shapes,xaxis:{...theme.xaxis,range:[start,x.at(-1)]},yaxis:{...theme.yaxis,title:'Nowe wyświetlenia / dzień',rangemode:'tozero'},yaxis2:{title:'Przyrost sub.',overlaying:'y',side:'right',showgrid:false,color:'#8ec4ff'}},conf);
 const od=Object.keys(c.old_video_views).sort();Plotly.react('oldPlot',[{x:od,y:od.map(d=>c.old_video_views[d]),type:'bar',marker:{color:'#58bdf0'},name:'Wyświetlenia starszych'}],{...theme,height:325,xaxis:{...theme.xaxis,range:[start,x.at(-1)]},yaxis:{...theme.yaxis,title:'Przyrost wyświetleń',rangemode:'tozero'},showlegend:false},conf);
 const ids=Object.keys(c.attention).sort();Plotly.react('indexPlot',[{x:ids,y:ids.map(d=>c.attention[d]),type:'scatter',mode:'lines+markers',line:{color:'#f9ba62',width:3},name:'Indeks'}, {x:[start,x.at(-1)],y:[1,1],type:'scatter',mode:'lines',line:{color:'#7a90aa',width:1,dash:'dash'},name:'Poziom typowy'}],{...theme,height:325,xaxis:{...theme.xaxis,range:[start,x.at(-1)]},yaxis:{...theme.yaxis,title:'Wielokrotność poziomu',rangemode:'tozero'}},conf);
 const body=$('rows');body.innerHTML='';for(const r of [...c.snapshots].reverse().slice(0,120)){const day=r[0];const tr=document.createElement('tr');for(const val of [day,fmt(r[1]),cd(c.daily_subscribers[day]),fmt(c.daily_views[day]),fmt(c.old_video_views[day]),fmt(c.attention[day])]){const cell=document.createElement('td');cell.textContent=val;tr.appendChild(cell)}body.append(tr)};
 const pick=$('videoPicker');pick.innerHTML='';for(const v of c.videos){const opt=document.createElement('option');opt.value=v.id;opt.textContent=v.title.slice(0,115)+' ('+fmt(v.views)+' wyśw.)';pick.appendChild(opt)};function plotVideo(){const vid=c.videos.find(v=>v.id===pick.value);const rows=vid?.samples||[];Plotly.react('videoPlot',[{x:days(rows),y:rows.map(r=>r[1]),type:'scatter',mode:'lines+markers',line:{color:'#55a5ff',width:3},name:'Wyświetlenia narastająco'}],{...theme,height:345,showlegend:false,yaxis:{...theme.yaxis,title:'Wyświetlenia filmu'},annotations:rows.length?[]:[{text:'Brak historii odczytów dla tego filmu',xref:'paper',yref:'paper',x:0.5,y:0.5,showarrow:false,font:{color:'#9bb2d0'}}]},conf)}pick.onchange=plotVideo;plotVideo();}
 for(const btn of document.querySelectorAll('[data-group]')){btn.onclick=()=>{group=btn.dataset.group;for(const b of document.querySelectorAll('[data-group]'))b.classList.toggle('active',b===btn);if(!channels.some(c=>c.id===selected&&(group==='Wszystkie'||c.group===group)))selected=(channels.find(c=>c.group===group)||channels[0]).id;drawCards();draw();drawCompare();drawArchiveCompare()}}
-drawCards();draw();drawCompare();drawArchiveCompare();})();</script></body></html>'''
-    page=template.replace("__PLOTLY_JS__",get_plotlyjs()).replace("__DATA_JSON__",payload)
+// Version 4.2: country-level index and distinct channel plots
+const marketRows=JSON.parse(document.getElementById('market-data').textContent);
+function formatIndex(v){return v===null||v===undefined?'Zbieramy dane':fmt(v)+' pkt';}
+function drawMonthlyMarket(){
+ const archive=JSON.parse(document.getElementById('monthly-data').textContent);
+ const defs=[{key:'pl',label:'Polska · dane archiwalne',color:'#69b3ff'},{key:'world',label:'Świat · dane archiwalne',color:'#38dbc2'}];
+ const traces=defs.map(d=>({x:archive.map(r=>r.month),y:archive.map(r=>r[d.key]),type:'scatter',mode:'lines+markers',name:d.label,connectgaps:false,
+   customdata:archive.map(r=>r[d.key+'_n']),line:{color:d.color,width:2.7},marker:{size:6},
+   hovertemplate:'%{x}<br>%{y:.1f} pkt<br>Kanałów: %{customdata}<extra>%{fullData.name}</extra>'}));
+ traces.push({x:archive.map(r=>r.month),y:archive.map(()=>100),type:'scatter',mode:'lines',name:'Typowy miesiąc (100)',line:{color:'#7188a6',width:1,dash:'dash'},hoverinfo:'skip'});
+ Plotly.react('monthlyMarketPlot',traces,{...theme,height:385,xaxis:{...theme.xaxis,type:'date'},yaxis:{...theme.yaxis,title:'Indeks miesięczny (100 = typowo)',rangemode:'tozero'},
+   annotations:archive.some(r=>r.pl!==null||r.world!==null)?[]:[{text:'Brak importowanych danych miesięcznych dla co najmniej dwóch kanałów w grupie',xref:'paper',yref:'paper',x:.5,y:.5,showarrow:false,font:{color:'#b8cde4',size:13}}]},conf);
+}
+function drawMarket(){
+  const settings=[{key:'pl',label:'Polska',color:'#69b3ff',total:4},{key:'world',label:'Świat',color:'#38dbc2',total:3}];
+  const traces=settings.map(x=>({x:marketRows.map(r=>r.date),y:marketRows.map(r=>r[x.key]),
+    customdata:marketRows.map(r=>[r[x.key+'_n'],r[x.key+'_total'],r[x.key+'_rising']]),
+    type:'scatter',mode:'lines+markers',connectgaps:false,name:x.label,
+    line:{color:x.color,width:3},marker:{size:5},
+    hovertemplate:'%{x}<br>%{y:.1f} pkt<br>Kanały z indeksem: %{customdata[0]}/%{customdata[1]}<br>Kanały ≥150 pkt: %{customdata[2]}<extra>%{fullData.name}</extra>'}));
+  traces.push({x:marketRows.map(r=>r.date),y:marketRows.map(()=>100),type:'scatter',mode:'lines',name:'Typowy poziom (100)',line:{color:'#7188a6',width:1,dash:'dash'},hoverinfo:'skip'});
+  const valid=marketRows.some(r=>r.pl!==null||r.world!==null);
+  Plotly.react('marketPlot',traces,{...theme,height:455,xaxis:{...theme.xaxis,type:'date'},
+    yaxis:{...theme.yaxis,title:'Indeks (100 = typowe zainteresowanie)',rangemode:'tozero'},
+    annotations:valid?[]:[{text:'Zbieramy dane: dla każdego regionu potrzeba min. 2 kanałów i 7 wcześniejszych dziennych przyrostów.',xref:'paper',yref:'paper',x:.5,y:.53,showarrow:false,font:{color:'#b8cde4',size:13}}]},conf);
+  const el=$('marketStats');el.innerHTML='';for(const setting of settings){
+    const last=[...marketRows].reverse().find(r=>r[setting.key]!==null);
+    const current=marketRows.at(-1);
+    const card=document.createElement('div');card.className='market-stat';
+    const title=document.createElement('div');title.className='tiny';title.textContent='INDEKS · '+setting.label.toUpperCase();
+    const value=document.createElement('div');value.className='value';value.style.color=setting.color;
+    value.textContent=last?formatIndex(last[setting.key]):'Zbieramy dane';
+    const hint=document.createElement('div');hint.className='hint';
+    hint.textContent=last?('Pomiar '+last.date+' · '+last[setting.key+'_n']+'/'+last[setting.key+'_total']+' kanałów · ≥150 pkt: '+last[setting.key+'_rising']):
+      ('Wymagane ≥2 kanały z historią; dostępnych aktualnie '+(current?.[setting.key+'_n']??0));
+    card.append(title,value,hint);el.appendChild(card);
+  }
+}
+function rollingMean7(diffs){
+  const dates=Object.keys(diffs).sort();const result=[];
+  for(const d of dates){
+    const current=new Date(d+'T12:00:00Z');let sum=0;let valid=true;
+    for(let i=0;i<7;i++){
+      const x=new Date(current.getTime()-i*86400000).toISOString().slice(0,10);
+      if(!Number.isFinite(diffs[x])||diffs[x]<0){valid=false;break;}
+      sum+=diffs[x];
+    }
+    result.push(valid?sum/7:null);
+  }
+  return result;
+}
+function draw(){
+  const c=selectedChannel();drawArchive(c);
+  $('currentName').textContent=c.title;$('channelLink').href=c.url;
+  const picker=$('channelPicker');
+  picker.innerHTML='';channels.forEach(item=>{const op=document.createElement('option');op.value=item.id;op.textContent=item.group+' · '+item.title;picker.appendChild(op)});
+  picker.value=c.id;
+  picker.onchange=()=>{selected=picker.value;drawCards();draw();};
+  const m=$('metrics');m.innerHTML='';
+  const latest=c.snapshots.at(-1);const lastDate=latest?.[0];
+  const vals=[['Subskrybenci',fmt(c.subscribers),'aktualny licznik'],
+              ['Nowe wyświetlenia',fmt(c.daily_views[lastDate]),'ostatni dostępny dzień'],
+              ['Przyrost sub. (7 dni)',sevenDaySubs(c,lastDate)===null?'—':cd(c.subscribers-sevenDaySubs(c,lastDate)),'przybliżony · 7 dni'],
+              ['Indeks kanału',formatIndex(c.interest_v42[lastDate]),c.interest_quality_v42[lastDate]||'brak wystarczającej historii']];
+  for(const [label,value,info] of vals){const k=document.createElement('div');k.className='metric';
+     const l=document.createElement('div');l.className='tiny';l.textContent=label;
+     const v=document.createElement('div');v.className='n';v.textContent=value;
+     const foot=document.createElement('div');foot.className='sub';foot.textContent=info;
+     k.append(l,v,foot);m.appendChild(k);}
+  const observedDates=c.snapshots.map(s=>s[0]);
+  const first=observedDates[0],last=observedDates.at(-1);
+  const sampleMap=new Map(c.snapshots.map(s=>[s[0],s]));
+  const dateRange=[];for(let t=new Date(first+'T12:00:00Z');t<=new Date(last+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+1))dateRange.push(t.toISOString().slice(0,10));
+  const vdates=Object.keys(c.daily_views).sort();const avg=rollingMean7(c.daily_views);
+  const pub=c.publications.filter(p=>p.day>=first&&p.day<=last);
+  const shapes=[...new Set(pub.map(p=>p.day))].map(d=>({type:'line',xref:'x',yref:'paper',x0:d,x1:d,y0:0,y1:1,line:{color:'#ffbd65',width:1,dash:'dot'}}));
+  Plotly.react('dailyPlot',[
+    {x:vdates,y:vdates.map(d=>c.daily_views[d]),type:'bar',name:'Nowe wyświetlenia / dzień',marker:{color:'#38dbc2'},opacity:.82,
+      hovertemplate:'%{x}<br>%{y:,.0f} wyświetleń<extra></extra>'},
+    {x:vdates,y:avg,type:'scatter',mode:'lines',name:'Średnia 7 dni',line:{color:'#69b3ff',width:3},connectgaps:false,
+      hovertemplate:'%{x}<br>%{y:,.0f} wyświetleń / dzień<extra></extra>'}
+  ],{...theme,height:450,xaxis:{...theme.xaxis,range:[first,last]},yaxis:{...theme.yaxis,title:'Przyrost wyświetleń / dzień',rangemode:'tozero'},shapes,
+    annotations:vdates.length?[]:[{text:'Pierwszy przyrost będzie widoczny po dwóch kolejnych dniach pomiarów',xref:'paper',yref:'paper',x:.5,y:.5,showarrow:false,font:{color:'#bbcee0'}}]},conf);
+  Plotly.react('subsPlot',[{x:dateRange,y:dateRange.map(d=>sampleMap.get(d)?.[1]??null),type:'scatter',mode:'lines+markers',connectgaps:false,
+    name:'Subskrybenci',line:{color:'#69b3ff',width:3},marker:{size:5},
+    hovertemplate:'%{x}<br>%{y:,.0f} subskrybentów<extra></extra>'}],
+    {...theme,height:375,showlegend:false,xaxis:{...theme.xaxis,range:[first,last]},yaxis:{...theme.yaxis,title:'Liczba subskrybentów'}},conf);
+  Plotly.react('totalViewsPlot',[{x:dateRange,y:dateRange.map(d=>sampleMap.get(d)?.[2]??null),type:'scatter',mode:'lines+markers',connectgaps:false,
+    name:'Wyświetlenia kanału łącznie',line:{color:'#38dbc2',width:2.6},marker:{size:4},
+    hovertemplate:'%{x}<br>%{y:,.0f} wyświetleń<extra></extra>'}],
+    {...theme,height:340,showlegend:false,xaxis:{...theme.xaxis,range:[first,last]},yaxis:{...theme.yaxis,title:'Wyświetlenia narastająco'}},conf);
+  const od=Object.keys(c.old_video_views).sort();
+  Plotly.react('oldPlot',[{x:od,y:od.map(d=>c.old_video_views[d]),type:'bar',marker:{color:'#58bdf0'},name:'Wyświetlenia starszych'}],
+    {...theme,height:325,xaxis:{...theme.xaxis,range:[first,last]},yaxis:{...theme.yaxis,title:'Przyrost wyświetleń',rangemode:'tozero'},showlegend:false},conf);
+  const ids=Object.keys(c.interest_v42).sort();
+  Plotly.react('indexPlot',[{x:ids,y:ids.map(d=>c.interest_v42[d]),type:'scatter',mode:'lines+markers',line:{color:'#f9ba62',width:3},name:'Indeks kanału'},
+    {x:[first,last],y:[100,100],type:'scatter',mode:'lines',line:{color:'#7a90aa',width:1,dash:'dash'},name:'Poziom typowy'}],
+    {...theme,height:325,xaxis:{...theme.xaxis,range:[first,last]},yaxis:{...theme.yaxis,title:'Względne zainteresowanie (100 = typowo)',rangemode:'tozero'}},conf);
+  const body=$('rows');body.innerHTML='';for(const r of [...c.snapshots].reverse().slice(0,120)){
+    const day=r[0];const tr=document.createElement('tr');
+    for(const val of [day,fmt(r[1]),cd(c.daily_subscribers[day]),fmt(c.daily_views[day]),fmt(c.old_video_views[day]),formatIndex(c.interest_v42[day])]){
+      const cell=document.createElement('td');cell.textContent=val;tr.appendChild(cell)}body.append(tr)};
+  const pick=$('videoPicker');pick.innerHTML='';for(const v of c.videos){const opt=document.createElement('option');opt.value=v.id;opt.textContent=v.title.slice(0,115)+' ('+fmt(v.views)+' wyśw.)';pick.appendChild(opt)}
+  const plotVideo=()=>{const vid=c.videos.find(v=>v.id===pick.value);const rows=vid?.samples||[];
+    Plotly.react('videoPlot',[{x:days(rows),y:rows.map(r=>r[1]),type:'scatter',mode:'lines+markers',line:{color:'#55a5ff',width:3},name:'Wyświetlenia narastająco'}],
+    {...theme,height:345,showlegend:false,yaxis:{...theme.yaxis,title:'Wyświetlenia filmu'},annotations:rows.length?[]:[{text:'Brak historii odczytów dla tego filmu',xref:'paper',yref:'paper',x:.5,y:.5,showarrow:false,font:{color:'#9bb2d0'}}]},conf)};
+  pick.onchange=plotVideo;plotVideo();
+}
+function sevenDaySubs(c,d){
+  if(!d)return null;const a=c.snapshots.find(r=>r[0]===d);
+  const old=new Date(d+'T12:00:00Z');old.setUTCDate(old.getUTCDate()-7);
+  const b=c.snapshots.find(r=>r[0]===old.toISOString().slice(0,10));
+  return a&&b?b[1]:null;
+}
+// end 4.2 view logic
+
+ drawCards();draw();drawCompare();drawArchiveCompare();drawMarket();drawMonthlyMarket();})();</script></body></html>'''
+    page=template.replace("__PLOTLY_JS__",get_plotlyjs()).replace("__DATA_JSON__",payload).replace("__MARKET_JSON__",market_payload).replace("__MONTHLY_JSON__",monthly_payload)
     output=output or ROOT/"index.html"
     output.write_text(page,encoding="utf-8")
     all_export(db_path)
@@ -630,7 +861,7 @@ drawCards();draw();drawCompare();drawArchiveCompare();})();</script></body></htm
 
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="BTC Audience Monitor 4.1 — porównanie kanałów krypto i historia")
+    parser=argparse.ArgumentParser(description="BTC Audience Monitor 4.2 — indeks Polska/Świat i analizy kanałów")
     parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
     parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
     args=parser.parse_args()
