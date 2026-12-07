@@ -685,7 +685,7 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 </style><script>__PLOTLY_JS__</script></head>
 <body><div class="app">
 <aside class="sidebar">
-  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.3</span></div></div></div>
+  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.3.1</span></div></div></div>
   <div class="smalltitle">Altcoin Season</div>
   <div class="nav-holder"><button class="nav active" data-view="dashboard"><span class="symbol">◫</span> Dashboard</button><button class="nav" data-view="channels"><span class="symbol">◉</span> Kanały YouTube</button><button class="nav" data-view="history"><span class="symbol">▥</span> Historia 12 miesięcy</button><button class="nav" data-view="ranking"><span class="symbol">▤</span> Ranking kanałów</button></div>
   <div class="smalltitle">Przyszłe moduły</div><button class="nav future" disabled><span class="symbol">↗</span> Wskaźniki hossowe</button><button class="nav future" disabled><span class="symbol">↘</span> Wskaźniki bessowe</button>
@@ -701,7 +701,8 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
     <section class="panel"><div class="panel-head"><h2 class="panel-title">Indeks popularności — 7 kanałów</h2><span class="badge">PORÓWNANIE</span></div><p class="hint">Każda linia pokazuje zmianę zainteresowania na jednym kanale, niezależnie od jego wielkości. Kliknij nazwę w legendzie, aby ukryć lub pokazać linię. Kliknij punkt, żeby przejść do szczegółów kanału.</p><div id="comparePlot" class="plot"></div></section>
   </section>
   <section id="channels" class="view"><div class="toolbar"><label for="channelSelect">Monitorowany kanał:</label><select class="select" id="channelSelect" aria-label="Wybierz kanał"></select></div><div class="summary" id="channelKpis"></div>
-    <section class="panel"><div class="panel-head"><h2 class="panel-title">Dzienne przyrosty wyświetleń</h2><a id="channelUrl" target="_blank" rel="noopener noreferrer">Otwórz kanał YouTube ↗</a></div><p class="hint">Słupki: nowe wyświetlenia całego kanału pomiędzy kolejnymi dniami. Niebieska linia: średnia krocząca 7 dni. Pionowe złote linie: publikacje filmów. Luki w pomiarach pozostają puste.</p><div id="dailyPlot" class="plot"></div></section>
+    <div class="toolbar"><span class="date-tag">Zakres dziennych pomiarów:</span><div class="pills" id="channelPeriods"><button class="pill" data-channel-period="7">7 dni</button><button class="pill active" data-channel-period="30">30 dni</button><button class="pill" data-channel-period="90">90 dni</button><button class="pill" data-channel-period="all">Cały okres</button></div></div>
+    <section class="panel"><div class="panel-head"><h2 class="panel-title">Dzienne przyrosty wyświetleń</h2><a id="channelUrl" target="_blank" rel="noopener noreferrer">Otwórz kanał YouTube ↗</a></div><p class="hint">Słupki: nowe wyświetlenia całego kanału pomiędzy kolejnymi dniami. Niebieska linia: średnia krocząca 7 dni. Złote oznaczenia: filmy opublikowane w zakresie posiadanych pomiarów. Najedź na złoty punkt, aby zobaczyć tytuł. Domyślny zakres to ostatnie 30 dni. Luki w pomiarach pozostają puste.</p><div id="dailyPlot" class="plot"></div></section>
     <section class="panel"><h2 class="panel-title">Liczba subskrybentów — oś czasu</h2><p class="hint">Publiczny licznik YouTube jest zaokrąglany. Krótkie okresy mogą wyglądać płasko mimo rzeczywistych nowych subskrypcji.</p><div id="subsPlot" class="plot"></div></section>
     <div class="two"><section class="panel"><h2 class="panel-title">Indeks zainteresowania kanału</h2><div id="singleIndexPlot" class="plot"></div></section><section class="panel"><h2 class="panel-title">Łączne wyświetlenia kanału</h2><p class="hint">Licznik narastający — pomocniczo, nie jako sygnał napływu nowych odbiorców.</p><div id="totalPlot" class="plot"></div></section></div>
     <section class="panel"><h2 class="panel-title">Ostatnie odczyty</h2><div class="tablewrap"><table><thead><tr><th>Data</th><th class="num">Subskrybenci</th><th class="num">Zmiana sub.</th><th class="num">Nowe wyświetlenia</th><th class="num">Indeks</th></tr></thead><tbody id="recentRows"></tbody></table></div></section>
@@ -722,7 +723,7 @@ const indexFmt=v=>v===null||v===undefined?'Zbieramy dane':new Intl.NumberFormat(
 const opts={responsive:true,displaylogo:false,scrollZoom:false,modeBarButtonsToRemove:['lasso2d','select2d']};
 const colors=['#68b3ff','#45dac0','#ffbe65','#bc9efa','#f185aa','#b7d677','#ed8d65'];
 const theme={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{color:'#b9cde6',family:'Inter,Segoe UI,Arial,sans-serif',size:12},margin:{l:65,r:22,t:20,b:55},hovermode:'x unified',legend:{orientation:'h',y:1.12,x:0},xaxis:{gridcolor:'#223a51',linecolor:'#304b63',zeroline:false,type:'date'},yaxis:{gridcolor:'#243f57',zeroline:false,tickfont:{color:'#a9c3dd'}},separators:', '};
-let selected=channels[0]?.id||'';let period=30;let view='dashboard';
+let selected=channels[0]?.id||'';let period=30;let channelPeriod=30;let view='dashboard';
 function pairs(obj){return Object.keys(obj||{}).sort().map(d=>[d,obj[d]]);}
 function limit(date){if(period==='all')return true; const last=(market.at(-1)?.date||channels.flatMap(c=>c.snapshots.map(s=>s[0])).sort().at(-1));if(!last)return false;const t=Date.parse(last+'T12:00:00Z');return Date.parse(date+'T12:00:00Z')>=t-(period-1)*86400000;}
 function plot(id,traces,ext={}){return Plotly.react(id,traces,{...theme,...ext,xaxis:{...theme.xaxis,...(ext.xaxis||{})},yaxis:{...theme.yaxis,...(ext.yaxis||{})}},opts);}
@@ -737,13 +738,43 @@ function drawDashboard(){const valid=market.filter(x=>limit(x.date));const defs=
 function rolling7(changes,day){let sum=0;for(let i=0;i<7;i++){const t=Date.parse(day+'T00:00:00Z')-i*86400000;const d=new Date(t).toISOString().slice(0,10);const v=changes[d];if(!Number.isFinite(v)||v<0)return null;sum+=v;}return sum/7;}
 function fillSelects(){for(const id of ['channelSelect','historySelect']){const el=$(id);el.replaceChildren();for(const c of channels){const op=document.createElement('option');op.value=c.id;op.textContent=c.group+' · '+c.title;el.appendChild(op);}el.value=selected;el.onchange=()=>{selected=el.value;drawChannels();drawHistory();};}}
 function detailChannel(){return channels.find(c=>c.id===selected)||channels[0];}
+// Channel charts always use the dates of real YouTube measurements, never old film publication dates.
+// A half-day margin keeps bars for the first/last date visible at the edges.
+function measuredRange(c){
+ const dates=(c.snapshots||[]).map(s=>s[0]).filter(Boolean).sort();
+ if(!dates.length)return null;
+ const first=dates[0],last=dates.at(-1),endMs=Date.parse(last+'T00:00:00Z');
+ const periodStart=channelPeriod==='all'?first:new Date(endMs-(channelPeriod-1)*86400000).toISOString().slice(0,10);
+ const start=periodStart>first?periodStart:first;
+ const pad=12*3600*1000;
+ return {start,end:last,plotRange:[new Date(Date.parse(start+'T00:00:00Z')-pad).toISOString(),new Date(endMs+pad).toISOString()]};
+}
+function escapeHover(s){return String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+
 function drawChannels(){const c=detailChannel();if(!c)return;$('channelSelect').value=c.id;$('channelUrl').href=c.url;const last=c.snapshots.at(-1);const idx=latestIndex(c);const k=$('channelKpis');k.replaceChildren(kpi('Subskrybenci',fmt(c.subscribers),'Publiczny, zaokrąglony licznik','#68b3ff'),kpi('Nowe wyświetlenia',fmt(deltaViews(c)),last?'Dzień '+last[0]:'Brak pomiarów','#45dac0'),kpi('Indeks kanału',indexFmt(idx.value),idx.date?'Ostatni sygnał: '+idx.date:'Zbieramy dane','#ffbf65'));
- const days=c.snapshots.map(s=>s[0]),subs=c.snapshots.map(s=>s[1]),totals=c.snapshots.map(s=>s[2]),changes=pairs(c.daily_views||{});const titles=new Map();for(const p of c.publications||[]){if(!titles.has(p.day))titles.set(p.day,[]);titles.get(p.day).push(p.title);}
- const markers=[...titles.keys()].sort().map(d=>({type:'line',xref:'x',yref:'paper',x0:d,x1:d,y0:0,y1:1,line:{color:'#ffbb62',width:1,dash:'dot'}}));
- const dayTraces=[{x:changes.map(p=>p[0]),y:changes.map(p=>p[1]),type:'bar',name:'Nowe wyświetlenia',marker:{color:'#44d7b6'},opacity:.85,hovertemplate:'%{x}<br>%{y:,.0f} wyświetleń<extra></extra>'},{x:changes.map(p=>p[0]),y:changes.map(p=>rolling7(c.daily_views,p[0])),type:'scatter',mode:'lines',name:'Średnia 7 dni',line:{color:'#68b3ff',width:3},connectgaps:false,hovertemplate:'%{x}<br>%{y:,.0f} / dzień<extra></extra>'}];plot('dailyPlot',dayTraces,{height:390,shapes:markers,yaxis:{title:'Nowe wyświetlenia',rangemode:'tozero'},annotations:placeholder(changes,'Drugi kolejny dzień pomiarów pozwoli wyliczyć pierwszy przyrost')});
- plot('subsPlot',[{x:days,y:subs,type:'scatter',mode:'lines+markers',connectgaps:false,name:'Subskrybenci',line:{color:'#68b3ff',width:3},marker:{size:4},hovertemplate:'%{x}<br>%{y:,.0f} subskrybentów<extra></extra>'}],{height:345,showlegend:false,yaxis:{title:'Liczba subskrybentów'}});
- const points=pairs(c.interest_v42||{});plot('singleIndexPlot',[{x:points.map(p=>p[0]),y:points.map(p=>p[1]),type:'scatter',mode:'lines+markers',name:'Indeks',line:{color:'#ffbf65',width:3}},{x:points.map(p=>p[0]),y:points.map(()=>100),type:'scatter',mode:'lines',name:'100 = typowo',line:{color:'#718aa6',dash:'dash',width:1}}],{height:315,yaxis:{title:'Indeks',rangemode:'tozero'},annotations:placeholder(points,'Zbieramy dane do indeksu')});
- plot('totalPlot',[{x:days,y:totals,type:'scatter',mode:'lines+markers',name:'Wyświetlenia łącznie',line:{color:'#45dac0',width:3}}],{height:315,showlegend:false,yaxis:{title:'Wyświetlenia narastająco'}});
+ const window=measuredRange(c);if(!window)return;
+ const inWindow=d=>d>=window.start&&d<=window.end;
+ const samples=c.snapshots.filter(s=>inWindow(s[0]));
+ const days=samples.map(s=>s[0]),subs=samples.map(s=>s[1]),totals=samples.map(s=>s[2]);
+ const changes=pairs(c.daily_views||{}).filter(p=>inWindow(p[0]));
+ // Group publications on the same day. Never extend the chart back to a video published before monitoring began.
+ const titles=new Map();for(const p of c.publications||[]){if(!inWindow(p.day))continue;if(!titles.has(p.day))titles.set(p.day,[]);titles.get(p.day).push(p.title);}
+ const pubDays=[...titles.keys()].sort();
+ const markers=pubDays.map(d=>({type:'line',xref:'x',yref:'paper',x0:d,x1:d,y0:0,y1:1,line:{color:'#ffbb62',width:1,dash:'dot'}}));
+ const pubDescriptions=pubDays.map(d=>{const t=titles.get(d);const titlesHtml=t.slice(0,5).map(escapeHover).join('<br>');return titlesHtml+(t.length>5?'<br>… i '+(t.length-5)+' kolejnych':'');});
+ const dailyValues=changes.map(p=>p[1]).filter(x=>Number.isFinite(x)&&x>=0);
+ const markerHeight=Math.max(1,...dailyValues)*0.02;
+ const dayTraces=[
+   {x:changes.map(p=>p[0]),y:changes.map(p=>p[1]),type:'bar',name:'Nowe wyświetlenia',marker:{color:'#44d7b6'},opacity:.85,hovertemplate:'%{x}<br>%{y:,.0f} wyświetleń<extra></extra>'},
+   {x:changes.map(p=>p[0]),y:changes.map(p=>rolling7(c.daily_views,p[0])),type:'scatter',mode:'lines',name:'Średnia 7 dni',line:{color:'#68b3ff',width:3},connectgaps:false,hovertemplate:'%{x}<br>%{y:,.0f} / dzień<extra></extra>'}
+ ];
+ if(pubDays.length)dayTraces.push({x:pubDays,y:pubDays.map(()=>markerHeight),type:'scatter',mode:'markers',name:'Publikacje filmów',marker:{color:'#ffbb62',size:9,symbol:'diamond'},customdata:pubDescriptions,hovertemplate:'<b>%{x}</b><br>%{customdata}<extra>Publikacja</extra>'});
+ const timeline={range:window.plotRange,autorange:false};
+ plot('dailyPlot',dayTraces,{height:390,shapes:markers,xaxis:timeline,yaxis:{title:'Nowe wyświetlenia',rangemode:'tozero'},annotations:placeholder(changes,'Drugi kolejny dzień pomiarów pozwoli wyliczyć pierwszy przyrost')});
+ plot('subsPlot',[{x:days,y:subs,type:'scatter',mode:'lines+markers',connectgaps:false,name:'Subskrybenci',line:{color:'#68b3ff',width:3},marker:{size:4},hovertemplate:'%{x}<br>%{y:,.0f} subskrybentów<extra></extra>'}],{height:345,xaxis:timeline,showlegend:false,yaxis:{title:'Liczba subskrybentów'}});
+ const points=pairs(c.interest_v42||{}).filter(p=>inWindow(p[0]));
+ plot('singleIndexPlot',[{x:points.map(p=>p[0]),y:points.map(p=>p[1]),type:'scatter',mode:'lines+markers',name:'Indeks',line:{color:'#ffbf65',width:3}},{x:points.map(p=>p[0]),y:points.map(()=>100),type:'scatter',mode:'lines',name:'100 = typowo',line:{color:'#718aa6',dash:'dash',width:1}}],{height:315,xaxis:timeline,yaxis:{title:'Indeks',rangemode:'tozero'},annotations:placeholder(points,'Zbieramy dane do indeksu')});
+ plot('totalPlot',[{x:days,y:totals,type:'scatter',mode:'lines+markers',name:'Wyświetlenia łącznie',line:{color:'#45dac0',width:3}}],{height:315,xaxis:timeline,showlegend:false,yaxis:{title:'Wyświetlenia narastająco'}});
  const tbody=$('recentRows');tbody.replaceChildren();for(const row of [...c.snapshots].reverse().slice(0,40)){const tr=document.createElement('tr');for(const v of [row[0],fmt(row[1]),fmt(c.daily_subscribers[row[0]]),fmt(c.daily_views[row[0]]),indexFmt(c.interest_v42[row[0]])]){const td=document.createElement('td');td.textContent=v;tr.appendChild(td)}tbody.appendChild(tr);}}
 function drawHistory(){const ts=monthly;const defs=[{key:'pl',label:'Polska',color:'#68b3ff'},{key:'world',label:'Świat',color:'#45dac0'}];const traces=defs.map(d=>({x:ts.map(r=>r.month),y:ts.map(r=>r[d.key]),type:'scatter',mode:'lines+markers',name:d.label,line:{color:d.color,width:3},connectgaps:false}));traces.push({x:ts.map(r=>r.month),y:ts.map(()=>100),type:'scatter',mode:'lines',name:'100 = mediana',line:{color:'#718aa6',dash:'dash',width:1}});plot('monthlyPlot',traces,{height:375,yaxis:{title:'Indeks miesięczny',rangemode:'tozero'},annotations:placeholder(ts.filter(r=>r.pl!==null||r.world!==null),'Brak miesięcznej historii dla minimum dwóch kanałów w grupie')});const c=detailChannel();if(!c)return;$('historySelect').value=c.id;const recs=(c.archive||[]).filter(r=>r.kind==='month').sort((a,b)=>a.from.localeCompare(b.from));const fallback=recs.length?recs:(c.archive||[]).filter(r=>r.kind==='day').sort((a,b)=>a.from.localeCompare(b.from));const unit=recs.length?'miesiąc':'dzień';const traces2=[{x:fallback.map(r=>r.from),y:fallback.map(r=>r.view_gain),type:'bar',name:'Nowe wyświetlenia / '+unit,marker:{color:'#45dac0'},customdata:fallback.map(r=>r.view_gain_display),hovertemplate:'%{x}<br>%{customdata}<extra></extra>'}];if(fallback.some(r=>r.sub_gain!==null))traces2.push({x:fallback.map(r=>r.from),y:fallback.map(r=>r.sub_gain),type:'scatter',mode:'lines+markers',yaxis:'y2',name:'Nowi subskrybenci',line:{color:'#68b3ff',width:3}});plot('historyPlot',traces2,{height:345,yaxis:{title:'Przyrost wyświetleń / '+unit},yaxis2:{title:'Przyrost sub.',side:'right',overlaying:'y',showgrid:false},annotations:placeholder(fallback,'Dla tego kanału nie ma jeszcze danych z archiwum')});const body=$('historyRows');body.replaceChildren();for(const r of [...(c.archive||[])].sort((a,b)=>b.from.localeCompare(a.from))){const tr=document.createElement('tr');for(const v of [r.from,r.kind==='month'?'Miesięczne':'Dzienne',r.view_gain_display||'—',r.sub_gain_display||'—']){const td=document.createElement('td');td.textContent=v;tr.appendChild(td)}const td=document.createElement('td');if(r.source&&/^https:\/\//.test(r.source)){const a=document.createElement('a');a.textContent=r.source.includes('vidiq')?'vidIQ':'Social Blade';a.href=r.source;a.rel='noopener noreferrer';a.target='_blank';td.appendChild(a)}else td.textContent='—';tr.appendChild(td);body.appendChild(tr);}}
 function rowLink(c){const a=document.createElement('button');a.type='button';a.className='channel-button';a.style.padding='6px 9px';a.style.width='auto';a.textContent=c.title;a.onclick=()=>{selected=c.id;show('channels')};return a;}
@@ -751,6 +782,7 @@ function drawRanking(){const size=[...channels].sort((a,b)=>b.subscribers-a.subs
 const descriptions={dashboard:['Zainteresowanie rynkiem krypto','Dwa najważniejsze wykresy — Polska/świat oraz porównanie monitorowanych kanałów.'],channels:['Analiza kanałów YouTube','Szczegółowe odczyty subskrybentów i wyświetleń dla wybranego kanału.'],history:['Historia popularności','Archiwalne dane miesięczne, odseparowane od codziennych pomiarów YouTube API.'],ranking:['Ranking kanałów','Największe kanały oraz te, w których zainteresowanie rośnie najszybciej.']};
 function show(id){view=id;for(const item of document.querySelectorAll('.view'))item.classList.toggle('active',item.id===id);for(const b of document.querySelectorAll('[data-view]'))b.classList.toggle('active',b.dataset.view===id);$('crumbPage').textContent=({dashboard:'Dashboard',channels:'Kanały',history:'Historia',ranking:'Ranking'})[id];$('pageTitle').textContent=descriptions[id][0];$('pageDesc').textContent=descriptions[id][1];window.scrollTo?.(0,0);requestAnimationFrame(()=>{if(id==='dashboard')drawDashboard();if(id==='channels')drawChannels();if(id==='history')drawHistory();if(id==='ranking')drawRanking();});}
 for(const btn of document.querySelectorAll('[data-view]'))btn.addEventListener('click',()=>show(btn.dataset.view));for(const btn of document.querySelectorAll('[data-period]'))btn.addEventListener('click',()=>{period=btn.dataset.period==='all'?'all':Number(btn.dataset.period);document.querySelectorAll('[data-period]').forEach(x=>x.classList.toggle('active',x===btn));drawDashboard();});
+for(const btn of document.querySelectorAll('[data-channel-period]'))btn.addEventListener('click',()=>{channelPeriod=btn.dataset.channelPeriod==='all'?'all':Number(btn.dataset.channelPeriod);document.querySelectorAll('[data-channel-period]').forEach(x=>x.classList.toggle('active',x===btn));drawChannels();});
 fillSelects();updateFreshness();drawDashboard();
 })();
 </script></body></html>
@@ -762,11 +794,11 @@ fillSelects();updateFreshness();drawDashboard();
     output = output or ROOT / "index.html"
     output.write_text(page, encoding="utf-8")
     all_export(db_path)
-    print(f"[OK] Crypto Cycle Monitor 4.3 — dashboard dla {len(items)} kanałów: {output}")
+    print(f"[OK] Crypto Cycle Monitor 4.3.1 — dashboard dla {len(items)} kanałów: {output}")
 
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.3 — Altcoin Season, dashboard i analiza kanałów")
+    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.3.1 — Altcoin Season, poprawka zakresu wykresów")
     parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
     parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
     args=parser.parse_args()
