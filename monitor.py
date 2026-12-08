@@ -699,7 +699,7 @@ process.stdin.on('end',()=>{
 
 
 def render_public_site(cycle: dict,items: list, market: list, vault: dict | None) -> str:
-    """A separate, deliberately limited public dashboard: NO scores, thresholds, weights or indicator histories."""
+    """Public dashboard with aggregate index and history ONLY, never per-indicator scores, weights or thresholds."""
     spot=cycle.get('spot') or {}
     latest=cycle.get('latest') or {}
     if not isinstance(spot,dict): spot={}
@@ -709,6 +709,29 @@ def render_public_site(cycle: dict,items: list, market: list, vault: dict | None
     for r in btc_history[-730:]:
         if isinstance(r,dict) and isinstance(r.get('price'),(int,float)) and r.get('date'):
             prices.append({'date':r['date'],'value':round(r['price'],2)})
+    # Publish ONLY aggregate cycle points deliberately approved for public view.
+    # Never publish the nested scores/weights, individual indicators, target bands or parameters.
+    composite_history=[]
+    for r in btc_history[-1500:]:
+        if not isinstance(r,dict) or not r.get('date'):
+            continue
+        full=r.get('composite')
+        partial=r.get('composite_partial')
+        price=r.get('price')
+        if not any(isinstance(v,(int,float)) and not isinstance(v,bool) for v in (full,partial)):
+            continue
+        composite_history.append({'date':r['date'],
+            'full':round(full,3) if isinstance(full,(int,float)) and not isinstance(full,bool) else None,
+            'partial':round(partial,3) if isinstance(partial,(int,float)) and not isinstance(partial,bool) else None,
+            'price':round(price,2) if isinstance(price,(int,float)) and not isinstance(price,bool) else None})
+    index_value=latest.get('composite_display')
+    index_full=latest.get('composite') is not None
+    public_index={
+        'value':round(index_value,1) if isinstance(index_value,(int,float)) and not isinstance(index_value,bool) else None,
+        'date':latest.get('date'),
+        'full':index_full,
+        'coverage':latest.get('coverage') if isinstance(latest.get('coverage'),int) else None,
+    }
     fear=cycle.get('fear') or {}
     etf=cycle.get('etf') or {}
     if not isinstance(fear,dict): fear={}
@@ -720,6 +743,8 @@ def render_public_site(cycle: dict,items: list, market: list, vault: dict | None
         'halving':{'value':halving.get('value'),'date':halving.get('date')},
         'fear':{'value':fear.get('value'),'date':fear.get('date')},
         'prices':prices,
+        'bear_index':public_index,
+        'bear_history':composite_history,
         'market':[{'date':m.get('date'),'pl':m.get('pl'),'world':m.get('world')} for m in market[-365:]],
         'channels':[{'title':str(o.get('title','')),'group':str(o.get('group',''))} for o in items],
         'etf':{'flow7_usd':etf.get('flow7_usd'),'flow21_usd':etf.get('flow21_usd'),'last_date':etf.get('last_date')},
@@ -747,6 +772,9 @@ h1{font-size:23px;margin:0}h2{font-size:19px;margin:0 0 10px}.muted{color:var(--
 .three{grid-template-columns:repeat(3,minmax(0,1fr))}.panel{background:linear-gradient(145deg,#12273d,#0c1c2e);border:1px solid #294159;border-radius:14px;padding:21px;margin-top:17px}
 .chart{display:block;width:100%;height:auto;max-height:300px;aspect-ratio:3/1;min-height:180px;background:#0b1c2b;border-radius:9px}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#b1ccdf;margin-top:10px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.indexring{display:grid;place-items:center;position:relative;width:126px;height:126px;border-radius:50%;margin:12px auto 10px;background:conic-gradient(from -90deg,#22ce91 0% 0%,#284b40 0% 100%)}.indexring:before{content:"";position:absolute;inset:15px;background:#08241f;border-radius:50%;border:1px solid #32664d}.indexring strong{position:relative;z-index:1;font-size:30px;color:#7ce6b6;margin:0}.indexring small{position:absolute;z-index:1;top:82px;font-size:11px;color:#b1dbc8}
+.index-card{text-align:center;border-color:#326956;background:radial-gradient(ellipse at 50% 15%,#174939,#102c2b 68%,#101e31)}.index-caption{font-size:11px;color:#bde2ce;line-height:1.55}.index-card h3{color:#d5ffe8}.index-card .hint{color:#b4d7c6}
+.bear-chart{min-height:235px;max-height:360px;aspect-ratio:3/1}.tip-bear{background:#080c12!important;border:1px solid #546a7a!important;box-shadow:0 10px 24px rgba(0,0,0,.7)!important;color:#fff!important;padding:12px 15px!important;min-width:212px;font-size:14px!important;line-height:1.65!important;border-radius:8px!important}.tip-date{color:#cad9e8;font-size:12px;font-weight:650}.tip-index{color:#ffffff;font-weight:750}.tip-price{color:#ffca68;font-weight:750}.tip-kind{color:#a7bac9;font-size:11px}.range-choice{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px}.range-choice button{background:#102a40;color:#bbd1e5;border:1px solid #31516b;border-radius:7px;padding:5px 9px;font-size:12px}.range-choice button.active{border-color:#d6a858;background:#29445a;color:#fff}
 .pill{display:inline-block;border:1px solid #35617d;background:#132941;border-radius:8px;padding:6px 9px;color:#9ebbd6;font-size:11px}
 .private-panel{border-color:#3a7768;background:radial-gradient(ellipse at 70% 0%,#174939,#101e31 80%)}.private-panel p{max-width:720px;color:#bcd8d0;line-height:1.7}
 .input{max-width:420px;width:100%;padding:12px 13px;border-radius:9px;border:1px solid #497363;background:#061b1b;color:white;margin-right:8px}
@@ -757,7 +785,7 @@ form{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.warn{color:#f7d199;
 @media(max-width:900px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.wrap{padding:16px 10px 40px}.cards,.three{grid-template-columns:1fr}.header{align-items:flex-start}h1{font-size:19px}.chart{min-height:145px}}
 </style></head>
 <body><div id="publicShell" class="wrap">
-<header class="header"><div class="brand"><div class="coin">₿</div><div><h1>CRYPTO CYCLE MONITOR</h1><div class="muted">Widok publiczny · 4.5.6</div></div></div><a class="btn" href="#owner">🔒 Prywatna analiza</a></header>
+<header class="header"><div class="brand"><div class="coin">₿</div><div><h1>CRYPTO CYCLE MONITOR</h1><div class="muted">Widok publiczny · 4.5.7</div></div></div><a class="btn" href="#owner">🔒 Prywatna analiza</a></header>
 <div class="smalltitle">Bitcoin · dane rynkowe</div>
 <div class="cards">
 <div class="card"><h3>Cena BTC / USD</h3><strong class="gold" id="price">—</strong><span class="muted" id="priceDate">Odczyt rynkowy</span></div>
@@ -767,14 +795,15 @@ form{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.warn{color:#f7d199;
 </div>
 <div class="smalltitle">Historia</div>
 <section class="panel"><h2>Cena Bitcoin</h2><p class="muted">Historyczne dzienne ceny BTC (USD). Najedź na linię, aby zobaczyć wartość.</p><svg class="chart" id="pricePlot" role="img" aria-label="Historyczna cena BTC" viewBox="0 0 960 300" preserveAspectRatio="none"></svg></section>
+<section class="panel" id="publicBearHistory"><h2>Historia łącznego indeksu bessy</h2><p class="muted">Publiczny wynik zbiorczy (0–100), bez ujawniania progów i wag. Najedź na linię, aby porównać indeks z historyczną ceną BTC z tego samego dnia.</p><svg class="chart bear-chart" id="bearIndexPlot" role="img" aria-label="Historia łącznego indeksu bessy i kurs BTC w podpowiedzi" viewBox="0 0 960 300" preserveAspectRatio="none"></svg><div class="legend"><span><i class="dot" style="background:#ef7783"></i>Indeks pełny (9/9)</span><span><i class="dot" style="background:#c78d9b"></i>Wynik wstępny (zmienne pokrycie)</span></div><div class="range-choice" id="bearHistoryRange" aria-label="Wybierz zakres historii"><span class="muted">Zakres:</span><button type="button" data-days="30">30 dni</button><button type="button" data-days="90">90 dni</button><button type="button" data-days="365">Rok</button><button type="button" data-days="all" class="active">Cały okres</button></div><p class="muted">Indeks nie oznacza prawdopodobieństwa dołka. Wyniki wstępne nie są bezpośrednio porównywalne z pełnymi. Szczegółowa metodologia pozostaje prywatna.</p></section>
 <section class="panel"><h2>Zainteresowanie rynkiem · Polska / Świat</h2><p class="muted">Indeksy zainteresowania kanałów YouTube. Poziom 100 oznacza typową aktywność.</p><svg class="chart" id="marketPlot" role="img" aria-label="Indeksy zainteresowania YouTube" viewBox="0 0 960 300" preserveAspectRatio="none"></svg><div class="legend"><span><i class="dot" style="background:#6aaaff"></i>Polska</span><span><i class="dot" style="background:#44d7b6"></i>Świat</span></div></section>
 <div class="smalltitle">Moduły platformy</div>
 <div class="cards three">
 <div class="card"><h3>Hossa</h3><strong style="color:#45ce91">W przygotowaniu</strong><div class="muted">Analiza wskaźników szczytu cyklu</div></div>
-<div class="card"><h3>Bessa</h3><strong style="font-size:19px;color:#70d9aa">🔒 Analiza prywatna</strong><div class="muted">Szczegóły metody, progi i wagi nie są publikowane</div></div>
+<div class="card index-card"><h3>Bessa · indeks dołka BTC</h3><div class="indexring" id="publicIndexRing"><strong id="publicIndexValue">—</strong><small>/ 100 punktów</small></div><div class="index-caption" id="publicIndexStatus">Oczekiwanie na wynik indeksu</div><div class="muted" id="publicIndexDate">Szczegółowy ranking dostępny po odblokowaniu</div></div>
 <div class="card"><h3>Zainteresowanie rynkiem</h3><strong style="font-size:20px;color:#6aaaff" id="channelCount">—</strong><div class="muted">Monitorowane kanały YouTube</div></div>
 </div>
-<section class="panel private-panel" id="owner"><h2>🔒 Panel właściciela</h2><p>Pełny Crypto Cycle Monitor — z rankingami, historią, wykresami, progami i punktacją — jest chroniony hasłem i nie jest udostępniany publicznie.</p>
+<section class="panel private-panel" id="owner"><h2>🔒 Panel właściciela</h2><p>Szczegółowy ranking wskaźników, ich poziomy, progi, wagi i metodyka są chronione hasłem. Zbiorczy indeks bessy i jego historia są widoczne publicznie.</p>
 <form id="unlockForm"><input class="input" type="password" id="password" placeholder="Hasło właściciela" autocomplete="off" required aria-label="Hasło do prywatnej analizy"><button class="btn" type="submit">Otwórz prywatny panel</button></form>
 <div class="warn" role="status" id="unlockStatus" style="margin-top:12px"></div>
 </section>
@@ -798,6 +827,14 @@ document.getElementById('fearDate').textContent=fear.date||'Brak odczytu';if(Num
 document.getElementById('etf7').textContent=Number.isFinite(etf.flow7_usd)?fmt(etf.flow7_usd/1000000)+' mln USD':'—';
 document.getElementById('etfDate').textContent=etf.last_date||'Oczekiwanie na dane';
 document.getElementById('channelCount').textContent=(data.channels||[]).length+' kanałów';
+const publicIndex=data.bear_index||{};
+if(Number.isFinite(publicIndex.value)){
+ const n=Math.max(0,Math.min(100,publicIndex.value));
+ document.getElementById('publicIndexRing').style.background=`conic-gradient(from -90deg,#37d69c 0% ${n}%,#284b40 ${n}% 100%)`;
+ document.getElementById('publicIndexValue').textContent=fmt(n);
+ document.getElementById('publicIndexStatus').textContent=publicIndex.full?'Wynik pełny 9/9':`Wynik WSTĘPNY · pokrycie ${publicIndex.coverage??'—'}/9`;
+ document.getElementById('publicIndexDate').textContent='Odczyt '+(publicIndex.date||'—')+' · szczegóły metodologii prywatne';
+}
 const tooltip=document.getElementById('tooltip');
 function drawSvg(svgId,series){
  const svg=document.getElementById(svgId),w=960,h=300,p=32;
@@ -816,6 +853,72 @@ function drawSvg(svgId,series){
 }
 drawSvg('pricePlot',[{label:'BTC',color:'#ffbf65',values:data.prices||[]}]);
 drawSvg('marketPlot',[{label:'PL',color:'#6aaaff',values:(data.market||[]).map(r=>({date:r.date,value:r.pl}))},{label:'Świat',color:'#44d7b6',values:(data.market||[]).map(r=>({date:r.date,value:r.world}))}]);
+
+// Readable public overview: only the aggregate historical score and matching BTC close.
+// This chart contains NO constituent scores, proprietary bands, weights or formulas.
+let bearHistoryRange='all';
+const allBearPoints=(data.bear_history||[]).filter(r=>r&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&
+  (Number.isFinite(r.full)||Number.isFinite(r.partial))).sort((a,b)=>a.date.localeCompare(b.date));
+function drawPublicBearHistory(){
+ const svg=document.getElementById('bearIndexPlot');
+ const w=960,h=300,left=52,right=22,top=20,bottom=37;
+ let points=allBearPoints;
+ if(bearHistoryRange!=='all'&&points.length){
+  const end=Date.parse(points[points.length-1].date+'T00:00:00Z');
+  const start=end-(Number(bearHistoryRange)-1)*86400000;
+  points=points.filter(r=>Date.parse(r.date+'T00:00:00Z')>=start);
+ }
+ if(!points.length){svg.innerHTML='<text x="45" y="150" fill="#91a9c5" font-size="20">Oczekiwanie na historię indeksu bessy</text>';return;}
+ const start=Date.parse(points[0].date+'T00:00:00Z'),end=Date.parse(points[points.length-1].date+'T00:00:00Z');
+ const X=r=>left+((Date.parse(r.date+'T00:00:00Z')-start)/Math.max(1,end-start))*(w-left-right);
+ const Y=v=>top+(100-Math.max(0,Math.min(100,v)))/100*(h-top-bottom);
+ let drawing='';
+ for(let t=0;t<=100;t+=25){const y=Y(t);drawing+=`<line x1="${left}" x2="${w-right}" y1="${y}" y2="${y}" stroke="#273c53" stroke-width="1"/><text x="${left-9}" y="${y+4}" text-anchor="end" font-size="12" fill="#9ab4c9">${t}</text>`;}
+ const drawSeries=(key,color,width,dash)=>{
+  const avail=points.filter(r=>Number.isFinite(r[key]));
+  if(avail.length===1){const a=avail[0];return `<circle cx="${X(a).toFixed(2)}" cy="${Y(a[key]).toFixed(2)}" r="3" fill="${color}"/>`;}
+  if(!avail.length)return '';
+  const path=avail.map((r,i)=>`${i?'L':'M'}${X(r).toFixed(2)},${Y(r[key]).toFixed(2)}`).join(' ');
+  return `<path d="${path}" fill="none" stroke="${color}" stroke-width="${width}" ${dash?'stroke-dasharray="6 5"':''} stroke-linejoin="round" stroke-linecap="round"/>`;
+ };
+ drawing+=drawSeries('partial','#bd8796',1.8,true);
+ drawing+=drawSeries('full','#ef7783',3,false);
+ drawing+=`<text x="${left}" y="${h-10}" font-size="12" fill="#9ab4c9">${points[0].date}</text><text x="${w-right}" y="${h-10}" text-anchor="end" font-size="12" fill="#9ab4c9">${points[points.length-1].date}</text>`;
+ drawing+=`<line id="bearHoverLine" x1="0" x2="0" y1="${top}" y2="${h-bottom}" stroke="#d7dee5" stroke-width="1" stroke-dasharray="3 4" style="display:none"/>`;
+ svg.innerHTML=drawing;
+ const hoverline=document.getElementById('bearHoverLine');
+ const tip=document.getElementById('tooltip');
+ svg.onpointermove=event=>{
+  const box=svg.getBoundingClientRect();
+  const cx=left+(event.clientX-box.left)/Math.max(1,box.width)*(w);
+  // Binary search for nearest available observation by its date position.
+  let lo=0,hi=points.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(X(points[mid])<cx)lo=mid+1;else hi=mid;}
+  const index=Math.max(0,Math.min(points.length-1,lo));
+  const prev=Math.max(0,index-1),chosen=(Math.abs(X(points[prev])-cx)<Math.abs(X(points[index])-cx)?points[prev]:points[index]);
+  const val=Number.isFinite(chosen.full)?chosen.full:chosen.partial;
+  const kind=Number.isFinite(chosen.full)?'Indeks pełny (9/9)':'Indeks wstępny';
+  const price=Number.isFinite(chosen.price)?new Intl.NumberFormat('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(chosen.price)+' USD':'brak danych';
+  tip.replaceChildren();tip.classList.add('tip-bear');
+  const make=(classname,value)=>{const div=document.createElement('div');div.className=classname;div.textContent=value;tip.appendChild(div);};
+  make('tip-date',chosen.date);
+  make('tip-kind',kind);
+  make('tip-index','Indeks dołka: '+new Intl.NumberFormat('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1}).format(val)+' / 100');
+  make('tip-price','Cena BTC: '+price);
+  tip.style.display='block';
+  tip.style.left=Math.max(8,Math.min(window.innerWidth-255,event.clientX+14))+'px';
+  tip.style.top=Math.max(8,Math.min(window.innerHeight-118,event.clientY+14))+'px';
+  hoverline.setAttribute('x1',X(chosen).toFixed(2));hoverline.setAttribute('x2',X(chosen).toFixed(2));hoverline.style.display='';
+ };
+ svg.onpointerleave=()=>{tip.style.display='none';tip.classList.remove('tip-bear');hoverline.style.display='none';};
+}
+for(const btn of document.querySelectorAll('#bearHistoryRange button')){
+ btn.addEventListener('click',()=>{bearHistoryRange=btn.dataset.days;
+  for(const other of document.querySelectorAll('#bearHistoryRange button'))other.classList.toggle('active',other===btn);
+  const tip=document.getElementById('tooltip');tip.style.display='none';tip.classList.remove('tip-bear');
+  drawPublicBearHistory();});
+}
+drawPublicBearHistory();
 function fromB64(s){const str=atob(s),arr=new Uint8Array(str.length);for(let i=0;i<str.length;i++)arr[i]=str.charCodeAt(i);return arr;}
 document.getElementById('unlockForm').addEventListener('submit',async e=>{
  e.preventDefault(); const input=document.getElementById('password'),password=input.value,status=document.getElementById('unlockStatus');input.value='';
@@ -905,7 +1008,7 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 </style><script>__PLOTLY_JS__</script></head>
 <body><div class="app">
 <aside class="sidebar">
-  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.6</span></div></div></div>
+  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.7</span></div></div></div>
   <div class="smalltitle">Centrum cyklu</div>
   <div class="nav-holder"><button class="nav active" data-view="home"><span class="symbol">◫</span> Pulpit główny</button><button class="nav" data-view="bear"><span class="symbol">↘</span> Bessa · ranking dołka</button><button class="nav" data-view="etf"><span class="symbol">▥</span> ETF · trend kapitału</button></div>
   <div class="smalltitle">Altcoin Season</div>
@@ -1222,11 +1325,11 @@ function drawBear(){
  // Custom data is aligned by record, so the hover always shows BTC from the EXACT SAME DAY.
  // Keep the BTC price out of chart traces: this graph is about the bottom index.
  const priceAtDate=r=>Number.isFinite(r.price)?new Intl.NumberFormat('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(r.price)+' USD':'brak danych';
- const indexHover=(kind)=>'<b>%{x}</b><br>'+kind+': <b>%{y:.1f} / 100</b><br>Cena BTC (zamknięcie UTC): <b>%{customdata}</b><extra></extra>';
+ const indexHover=(kind)=>'<b>%{x}</b><br><span style="color:#ffffff">'+kind+': <b>%{y:.1f} / 100</b></span><br><span style="color:#ffbf65">Cena BTC: <b>%{customdata}</b></span><extra></extra>';
  const t=[];
  if(partial.length)t.push({x:partial.map(r=>r.date),y:partial.map(r=>r.composite_partial),customdata:partial.map(priceAtDate),type:'scatter',mode:'lines',name:'Indeks wstępny (zmienne pokrycie)',line:{color:'#bb8190',width:1.6,dash:'dot'},hovertemplate:indexHover('Indeks wstępny')});
  if(complete.length)t.push({x:complete.map(r=>r.date),y:complete.map(r=>r.composite),customdata:complete.map(priceAtDate),type:'scatter',mode:'lines',name:'Indeks pełny 9/9',line:{color:'#ef7783',width:3},hovertemplate:indexHover('Indeks pełny')});
- plot('bearCompositePlot',t,{height:345,yaxis:{title:'Siła sygnałów (0–100)',range:[0,105]},annotations:placeholder(partial,'Czekamy na dane indeksu')});
+ plot('bearCompositePlot',t,{height:345,hoverlabel:{bgcolor:'#090e16',bordercolor:'#546d81',font:{color:'#ffffff',size:14}},yaxis:{title:'Siła sygnałów (0–100)',range:[0,105]},annotations:placeholder(partial,'Czekamy na dane indeksu')});
  function indicatorPlot(el,key,label,threshold,color){const a=h.slice(-1095).filter(r=>r[key]!==null&&r[key]!==undefined);const traces=[{x:a.map(r=>r.date),y:a.map(r=>r[key]),type:'scatter',mode:'lines',name:label,line:{color:color,width:2.4}}];if(threshold!==null)traces.push({x:a.map(r=>r.date),y:a.map(()=>threshold),type:'scatter',mode:'lines',name:'Próg '+threshold,line:{color:'#7a8ea4',dash:'dash',width:1}});plot(el,traces,{height:315,margin:{l:65,r:18,t:30,b:50},showlegend:true,annotations:placeholder(a,'Oczekiwanie na dane')});}
  const b=cycle.bottom;
  const utcToday=new Date().toISOString().slice(0,10);
@@ -1282,11 +1385,11 @@ fillSelects();updateFreshness();drawHome();
     output=output or ROOT/'index.html'
     output.write_text(public_page,encoding='utf-8')
     all_export(db_path)
-    print(f"[OK] Crypto Cycle Monitor 4.5.6 — publiczny podgląd dla {len(items)} kanałów: {output}")
+    print(f"[OK] Crypto Cycle Monitor 4.5.7 — publiczny podgląd dla {len(items)} kanałów: {output}")
 
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.6 — Bessa + Altcoin Season")
+    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.7 — Bessa + Altcoin Season")
     parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
     parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
     args=parser.parse_args()
