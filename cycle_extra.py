@@ -1,4 +1,4 @@
-"""Crypto Cycle Monitor 4.5: supplemental bear metrics and separate ETF trend.
+"""Crypto Cycle Monitor 4.5.1: supplemental bear metrics and separate ETF trend.
 
 Uses only Python stdlib; failures preserve previous SQLite observations.
 Data: BGeometrics keyless free CSV, CBBI from CoinBoss, ETF flows from TFTC CC BY 4.0.
@@ -11,6 +11,7 @@ from bisect import bisect_right
 import io
 import json
 import math
+import re
 import sqlite3
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -32,8 +33,8 @@ assert sum(WEIGHTS.values()) == 100
 
 
 def _get(url, max_bytes=8_000_000):
-    req = Request(url, headers={'User-Agent':'CryptoCycleMonitor/4.5',
-                                'Accept':'application/json,text/csv,text/plain'})
+    req = Request(url, headers={'User-Agent':'CryptoCycleMonitor/4.5.1',
+                                'Accept':'text/csv,application/json,text/plain'})
     with urlopen(req, timeout=22) as r:
         raw = r.read(max_bytes + 1)
     if len(raw) > max_bytes:
@@ -57,6 +58,8 @@ def _day(raw):
     s=str(raw or '').strip()
     if not s:return None
     if s.isdigit():return _day(float(s))
+    # The provider sometimes exports unixTs as scientific notation (1.796E9).
+    if re.fullmatch(r'[+-]?\d+(?:\.\d+)?[eE][+-]?\d+',s):return _day(float(s))
     try:return date.fromisoformat(s[:10]).isoformat()
     except ValueError:return None
 
@@ -77,23 +80,92 @@ def _store(conn, metric, samples, source):
     return len(rows)
 
 
+# Names used by bitcoin-data.com; never guess among multiple indicator columns.
+BG_VALUE_KEYS = {
+    'lth-realized-price': ('lthrealizedprice', 'lthrealizedpriceusd'),
+    'lth-sopr': ('lthsopr', 'soprlth'),
+    'vdd-multiple': ('vddmultiple',),
+    'etf-btc-total': ('etfbtctotal', 'etfholdingsbtc'),
+}
+
+
+def _normalize_key(name):
+    return re.sub(r'[^a-z0-9]', '', str(name or '').lower())
+
+
 def _parse_bg_csv(text, slug):
-    reader=csv.DictReader(io.StringIO(text))
-    names=[(s or '').strip() for s in reader.fieldnames or []]
-    if not names:raise ValueError('Brak nagłówków CSV')
-    normalized={n.lower().replace('-','_'):n for n in names}
-    daykey=next((normalized[k] for k in ('date','day','timestamp','time','d') if k in normalized),None)
-    if not daykey:raise ValueError(f'Brak daty w CSV: {names}')
-    candidate=[slug.replace('-','_'),slug,'value','v','close','val','y']
-    valkey=next((normalized[k] for k in candidate if k in normalized and normalized[k]!=daykey),None)
-    if not valkey:
-        # Avoid guessing from price and other diagnostic columns.
-        options=[n for n in names if n!=daykey and n.lower().replace('-','_') not in ('btc_price','price','usd','source')]
-        if len(options)==1:valkey=options[0]
-    if not valkey:raise ValueError(f'Niejednoznaczne kolumny CSV: {names}')
-    rows=[(d,v) for r in reader if (d:=_day(r.get(daykey))) and (v:=_num(r.get(valkey))) is not None]
-    if len(rows)<1:raise ValueError('Brak poprawnych wierszy CSV')
-    return rows
+    """BGeometrics sometimes returns CSV and sometimes JSON, even on /csv.
+
+    This is deliberately strict: the value column must match the requested
+    metric, rather than taking the last numeric column (e.g. unixTs).
+    """
+    body = (text or '').strip().lstrip('\ufeff')
+    if not body:
+        raise ValueError('Źródło zwróciło pustą odpowiedź')
+
+    records = None
+    if body[:1] in ('[', '{'):
+        try:
+            obj = json.loads(body)
+        except json.JSONDecodeError:
+            # Some deployments export newline-delimited JSON instead of CSV.
+            lines = [line.strip() for line in body.splitlines() if line.strip()]
+            try:
+                obj = [json.loads(line) for line in lines]
+            except json.JSONDecodeError as exc:
+                raise ValueError('Nieprawidłowy JSON dostawcy') from exc
+        if isinstance(obj, list):
+            records = obj
+        elif isinstance(obj, dict):
+            for k in ('data', 'results', 'rows', 'values', 'series'):
+                if isinstance(obj.get(k), list):
+                    records = obj[k]
+                    break
+            if records is None:
+                records = [obj]
+        else:
+            raise ValueError('Nieznany format odpowiedzi JSON')
+    else:
+        reader = csv.DictReader(io.StringIO(body))
+        if not reader.fieldnames:
+            raise ValueError('Brak nagłówków CSV')
+        records = list(reader)
+
+    if not records:
+        raise ValueError('Dostawca zwrócił pustą serię danych')
+    records = [row for row in records if isinstance(row, dict)]
+    if not records:
+        raise ValueError('Nie znaleziono obiektów z odczytami')
+
+    keys = {_normalize_key(k):k for row in records[:10] for k in row if k is not None}
+    date_keys = ('d', 'date', 'day', 'timestamp', 'time', 'unixts')
+    date_names = [keys[k] for k in date_keys if k in keys]
+    if not date_names:
+        raise ValueError(f'Nie rozpoznano kolumny daty: {list(keys.values())}')
+
+    expected = BG_VALUE_KEYS.get(slug)
+    if expected is None:
+        raise ValueError(f'Nieznany wskaźnik BGeometrics: {slug}')
+    val_key = next((keys[k] for k in expected if k in keys), None)
+    if val_key is None:
+        # Allow a genuinely generic API schema, but not a guessed numeric field.
+        val_key = next((keys[k] for k in ('value', 'val') if k in keys), None)
+    if val_key is None:
+        raise ValueError(f'Nie rozpoznano kolumny {slug}: {list(keys.values())}')
+
+    # Preserve the date supplied by the provider; never use the date of fetch.
+    samples = []
+    for row in records:
+        dt = next((v for name in date_names if (v := _day(row.get(name)))), None)
+        value = _num(row.get(val_key))
+        if dt is None or value is None:
+            continue
+        if dt > datetime.now(timezone.utc).date().isoformat():
+            continue
+        samples.append((dt, value))
+    if not samples:
+        raise ValueError(f'Brak prawidłowych wartości {slug} w odpowiedzi dostawcy')
+    return samples
 
 
 def _cbbi_rows(body):
@@ -173,30 +245,43 @@ def collect_extra(db_path:Path):
     with sqlite3.connect(db_path) as conn:
         for metric,slug in BG_ENDPOINTS.items():
             try:
-                rows=_parse_bg_csv(_get(BG_BASE+slug+'/csv'),slug)
+                # /csv on this provider can unexpectedly return JSON or an empty
+                # dataset. In the latter case try the documented /last endpoint.
+                try:
+                    response = _get(BG_BASE+slug+'/csv')
+                    rows = _parse_bg_csv(response,slug)
+                except ValueError as csv_exc:
+                    try:
+                        response = _get(BG_BASE+slug+'/last')
+                        rows = _parse_bg_csv(response,slug)
+                        print(f'[BTC 4.5.1] {metric}: odczyt z /last (CSV: {csv_exc})')
+                    except Exception as last_exc:
+                        raise ValueError(f'CSV: {csv_exc}; /last: {last_exc}') from last_exc
                 n=_store(conn,metric,rows,'BGeometrics')
-                print(f'[BTC 4.5] {metric}: {n} odczytów BGeometrics')
+                latest = max(d for d,_ in rows)
+                delay = (datetime.now(timezone.utc).date()-date.fromisoformat(latest)).days
+                print(f'[BTC 4.5.1] {metric}: {n} odczytów BGeometrics; ostatnia data {latest}, opóźnienie {delay} dni')
             except Exception as exc:
-                print(f'[UWAGA][BTC 4.5] {metric}: {exc}',file=sys.stderr)
+                print(f'[UWAGA][BTC 4.5.1] {metric}: {exc}',file=sys.stderr)
         try:
             rows=_cbbi_rows(json.loads(_get(CBBI_URL)))
             n=_store(conn,'cbbi',rows,'CBBI · CoinBoss')
-            print(f'[BTC 4.5] CBBI: {n} odczytów')
+            print(f'[BTC 4.5.1] CBBI: {n} odczytów')
         except Exception as exc:
-            print(f'[UWAGA][BTC 4.5] CBBI: {exc}',file=sys.stderr)
+            print(f'[UWAGA][BTC 4.5.1] CBBI: {exc}',file=sys.stderr)
         try:
             rows=_etf_rows(json.loads(_get(ETF_URL,15_000_000)))
             n=_store(conn,'etf_flow_usd',rows,'TFTC / SoSoValue · CC BY 4.0')
-            print(f'[BTC 4.5] ETF: {n} sesji')
+            print(f'[BTC 4.5.1] ETF: {n} sesji')
         except Exception as exc:
-            print(f'[UWAGA][BTC 4.5] ETF flows: {exc}',file=sys.stderr)
+            print(f'[UWAGA][BTC 4.5.1] ETF flows: {exc}',file=sys.stderr)
         try:
             prices=conn.execute("SELECT day,value FROM cycle_metrics WHERE metric='btc_close' ORDER BY day").fetchall()
             rows=_monthly_rsi(prices)
             n=_store(conn,'rsi_monthly',rows,'Wilder RSI(12) · zamknięte miesiące, BTC Explore21')
-            print(f'[BTC 4.5] RSI(12): {n} miesięcy')
+            print(f'[BTC 4.5.1] RSI(12): {n} miesięcy')
         except Exception as exc:
-            print(f'[UWAGA][BTC 4.5] RSI: {exc}',file=sys.stderr)
+            print(f'[UWAGA][BTC 4.5.1] RSI: {exc}',file=sys.stderr)
 
 
 def _clamp(x):return max(0.0,min(100.0,float(x)))

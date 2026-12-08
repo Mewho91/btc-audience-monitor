@@ -683,11 +683,18 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 .app{display:grid;grid-template-columns:235px minmax(0,1fr);min-height:100vh}.sidebar{background:#0b1828;border-right:1px solid #213952;padding:27px 15px;position:sticky;top:0;height:100vh;overflow-y:auto}.brand{display:flex;align-items:center;gap:12px;padding:3px 7px 25px;border-bottom:1px solid #263d54}.coin{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#ffd079,#f09b31);color:#322417;font-size:28px;font-weight:800}.brandname{font-size:14px;letter-spacing:.2px;font-weight:800}.brandsub{color:#9bb4d3;font-size:11px;margin-top:3px}.smalltitle{font-size:10px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:#6789ab;margin:25px 10px 11px}.nav{border:0;width:100%;display:flex;align-items:center;gap:10px;padding:12px;border-radius:9px;color:#a8bed9;background:transparent;text-align:left;cursor:pointer;margin:3px 0}.nav:hover{background:#152a42}.nav.active{color:#f3f8ff;background:#204267;border:1px solid #3c678d}.nav .symbol{font-size:17px;width:22px;text-align:center}.nav.future{opacity:.42;cursor:not-allowed}.nav.future:hover{background:transparent}.nav-note{font-size:11px;color:#728eaa;line-height:1.6;border-top:1px solid #263d54;padding:19px 10px;margin-top:25px}
 .main{min-width:0;max-width:1510px;width:100%;padding:29px 35px 70px;margin:auto}.crumb{font-size:12px;color:#8da7c3;margin-bottom:12px}.head{display:flex;gap:20px;align-items:flex-start;justify-content:space-between;margin-bottom:20px}.h1{font-size:clamp(23px,3vw,34px);font-weight:800;letter-spacing:-.7px;margin:0 0 8px}.lede{color:#a7bfdb;line-height:1.6;margin:0;max-width:800px}.status{border:1px solid #31516b;border-radius:9px;background:#102840;padding:10px 13px;color:#a9c9e6;font-size:12px;white-space:nowrap;line-height:1.6}.status.warn{border-color:#a66b36;background:#372617;color:#ffe1b5}
 .view{display:none}.view.active{display:block}.summary.four{grid-template-columns:repeat(4,minmax(0,1fr))}.section-h{margin:28px 0 0;font-size:17px}.kpi-accent{border-color:#376759;background:#122d2d}.kpi-red{border-color:#713b49;background:#2c1a28}.kpi-blue{border-color:#345d8b}.kpi-gold{border-color:#735a34}.kpi-button{cursor:pointer;text-align:left;width:100%;color:inherit;font:inherit}.kpi-button:hover{filter:brightness(1.13)}.bearbar{background:#26334a;height:9px;border-radius:20px;overflow:hidden;margin-top:8px}.bearbar span{display:block;height:100%;background:#df6875;border-radius:20px}.signal-tag{color:#5cdea7;font-size:11px;font-weight:600;margin-left:10px}.rankrow{padding:16px 3px;border-bottom:1px solid #2b3c54}.rankhead{display:flex;justify-content:space-between;align-items:center;gap:12px}.rankhead b{font-size:14px}.ranknote{font-size:12px;color:#93acc8;margin-top:6px;line-height:1.55}.toggle{font-size:12px;color:#c6d9e8;cursor:pointer;white-space:nowrap}.toolbar{display:flex;gap:9px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:15px 0 7px}.pills{display:flex;gap:6px;flex-wrap:wrap}.pill{border:1px solid #35516f;color:#b8d0ea;padding:8px 13px;border-radius:8px;background:#172b44;cursor:pointer}.pill.active{background:#315c89;color:#fff;border-color:#70a5d5}.select{background:#162c45;color:#edf5ff;border:1px solid #35516f;border-radius:9px;padding:10px 12px;max-width:100%;min-width:220px}.hint{font-size:12px;color:var(--muted);line-height:1.65;margin:8px 0}.panel{background:linear-gradient(140deg,#112339,#0e1e30);border:1px solid var(--stroke);border-radius:15px;padding:21px 23px;margin-top:18px;min-width:0}.panel-title{margin:0 0 7px;font-size:18px;font-weight:750}.panel-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}.plot{width:100%;min-height:360px}.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:22px 0 4px}.kpi{border:1px solid #2e4a63;background:#132a43;border-radius:12px;padding:17px}.kpi .label{font-size:11px;color:#90b0ca;text-transform:uppercase;letter-spacing:.6px}.kpi .value{font-weight:800;font-size:26px;margin:7px 0 3px;font-variant-numeric:tabular-nums}.kpi .desc{font-size:11px;color:#93abc5;line-height:1.5}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.badge{display:inline-block;color:#dceeff;background:#1a3b59;border:1px solid #396587;border-radius:6px;padding:5px 8px;font-size:11px;white-space:nowrap}.channels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0}.channel-button{background:#122740;border:1px solid #294861;border-radius:10px;color:#dff0ff;padding:13px;text-align:left;cursor:pointer}.channel-button:hover,.channel-button.active{border-color:#6eabec;background:#1a3655}.channel-name{font-weight:700;font-size:14px}.channel-meta{font-size:11px;color:#9bb3cd;margin-top:7px}.tablewrap{overflow:auto;max-height:610px}table{width:100%;border-collapse:collapse;min-width:680px}th,td{text-align:left;padding:12px;border-bottom:1px solid #263f56;white-space:nowrap}th{position:sticky;top:0;background:#1b304a;color:#a9c5e1;font-size:11px;text-transform:uppercase;letter-spacing:.5px}td{font-variant-numeric:tabular-nums}td.num{text-align:right}th.num{text-align:right}.subtle{font-size:12px;color:#91aac5}.footer{font-size:11px;color:#859db8;line-height:1.7;margin-top:30px;border-top:1px solid #263e55;padding-top:16px}.empty{color:#9cb7d3;padding:22px}.mini-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.date-tag{font-size:12px;color:#a9c7e4}
+.fear-gauge-card{display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;background:linear-gradient(150deg,#142740,#0d2136);border-color:#345d8b;min-height:196px;gap:0}
+.fear-gauge-head{align-self:flex-start;text-align:left;width:100%;font-size:11px;color:#90b0ca;text-transform:uppercase;letter-spacing:.6px}
+.fear-gauge-svg{width:100%;max-width:205px;height:103px;display:block;margin:4px auto 0}
+.fear-gauge-result{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.04}
+.fear-gauge-level{font-size:12px;font-weight:700;line-height:1.45;margin-top:3px}
+.fear-gauge-date{font-size:11px;color:#93abc5;margin-top:4px}
+@media (prefers-reduced-motion:no-preference){.fear-needle{transition:transform .35s ease}}
 @media(max-width:1000px){.summary.four{grid-template-columns:repeat(2,minmax(0,1fr))}.app{grid-template-columns:1fr}.sidebar{position:static;height:auto;padding:10px 16px}.brand{padding-bottom:10px}.smalltitle,.nav-note{display:none}.nav-holder{display:flex;flex-wrap:wrap;gap:5px}.nav{width:auto;padding:8px}.nav.future{display:none}.main{padding:20px 14px 40px}}@media(max-width:650px){.summary.four{grid-template-columns:repeat(2,minmax(0,1fr))}.head{flex-direction:column}.summary,.two,.channels{grid-template-columns:1fr}.panel{padding:14px 9px}.main{padding:17px 9px}.h1{font-size:24px}.status{white-space:normal}}
 </style><script>__PLOTLY_JS__</script></head>
 <body><div class="app">
 <aside class="sidebar">
-  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5</span></div></div></div>
+  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.1</span></div></div></div>
   <div class="smalltitle">Centrum cyklu</div>
   <div class="nav-holder"><button class="nav active" data-view="home"><span class="symbol">◫</span> Pulpit główny</button><button class="nav" data-view="bear"><span class="symbol">↘</span> Bessa · ranking dołka</button><button class="nav" data-view="etf"><span class="symbol">▥</span> ETF · trend kapitału</button></div>
   <div class="smalltitle">Altcoin Season</div>
@@ -702,8 +709,8 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
     <div class="summary four" id="homeFacts"></div>
     <h2 class="section-h">Trzy obszary rynku</h2>
     <div class="summary" id="homeAreas"></div>
-    <section class="panel"><div class="panel-head"><h2 class="panel-title">Cena BTC i sentyment Fear &amp; Greed</h2><label class="toggle"><input type="checkbox" id="showFearOnPrice"> Nałóż Fear &amp; Greed</label></div>
-      <p class="hint">Dane BTC: dzienna cena zamknięcia Explore21 (UTC). Opcjonalny sentyment na osobnej osi 0–100; bieżąca cena spot dostępna powyżej.</p><div id="btcPricePlot" class="plot"></div>
+    <section class="panel"><div class="panel-head"><h2 class="panel-title">Historia ceny BTC</h2><span class="badge">BTC / USD</span></div>
+      <p class="hint">Dane BTC: dzienna cena zamknięcia Explore21 (UTC). Wskaźnik Fear &amp; Greed jest pokazywany osobno na pulpicie jako kolorowy miernik, bez zasłaniania wykresu ceny.</p><div id="btcPricePlot" class="plot"></div>
       <p class="hint">Dane: <a href="https://charts.explore21.com" target="_blank" rel="noopener">Explore21 (CC BY 4.0)</a>, <a href="https://alternative.me/crypto/fear-and-greed-index/" target="_blank" rel="noopener">Alternative.me</a>. Ostatni pomiar z harmonogramu GitHub Actions.</p>
     </section>
   </section>
@@ -833,6 +840,36 @@ function drawRanking(){const size=[...channels].sort((a,b)=>b.subscribers-a.subs
 
 function boxKpi(label,value,desc,color,viewId,klass){const e=kpi(label,value,desc,color);if(klass)e.classList.add(klass);if(viewId){e.classList.add('kpi-button');e.setAttribute('role','button');e.tabIndex=0;e.onclick=()=>show(viewId);e.onkeydown=x=>{if(x.key==='Enter'||x.key===' '){x.preventDefault();show(viewId);}};}return e;}
 const numberFixed=(v,n=1)=>Number.isFinite(v)?new Intl.NumberFormat('pl-PL',{minimumFractionDigits:n,maximumFractionDigits:n}).format(v):'—';
+// Dedicated semicircular Fear & Greed dial. Always separate from the BTC/USD price plot.
+function fearGaugeCard(observation){
+ const value=Number(observation?.value),valid=observation&&Number.isFinite(value)&&value>=0&&value<=100;
+ const n=valid?Math.max(0,Math.min(100,value)):50;
+ const zones=[
+  {low:0,high:25,color:'#e35d70',name:'Ekstremalny strach'},
+  {low:25,high:45,color:'#ee9156',name:'Strach'},
+  {low:45,high:55,color:'#f0c967',name:'Neutralnie'},
+  {low:55,high:75,color:'#78c996',name:'Chciwość'},
+  {low:75,high:100,color:'#36b48b',name:'Ekstremalna chciwość'}
+ ];
+ const zone=zones.find(z=>n<z.high)||zones[zones.length-1];
+ const at=p=>{const theta=Math.PI*(1-p/100);return [120+90*Math.cos(theta),119-90*Math.sin(theta)];};
+ const arc=(a,b)=>{const [x1,y1]=at(a),[x2,y2]=at(b);return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A 90 90 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`};
+ const segments=zones.map(z=>`<path d="${arc(z.low+0.9,z.high-0.9)}" fill="none" stroke="${z.color}" stroke-width="15" stroke-linecap="butt"/>`).join('');
+ const [needleX,needleY]=at(n);
+ const result=document.createElement('div');result.className='kpi fear-gauge-card';
+ result.innerHTML=`<div class="fear-gauge-head">Fear &amp; Greed · 0–100</div>
+  <svg class="fear-gauge-svg" viewBox="0 0 240 144" role="img" aria-label="Fear and Greed: ${valid?Math.round(n)+' na 100, '+zone.name:'brak danych'}" xmlns="http://www.w3.org/2000/svg">
+   <path d="${arc(0,100)}" fill="none" stroke="#233951" stroke-width="17"/>
+   ${segments}
+   ${valid?`<line class="fear-needle" x1="120" y1="119" x2="${(120+(needleX-120)*0.75).toFixed(2)}" y2="${(119+(needleY-119)*0.75).toFixed(2)}" stroke="#f2f7ff" stroke-width="3.4" stroke-linecap="round"/><circle cx="120" cy="119" r="6" fill="#f2f7ff" stroke="#152a42" stroke-width="2"/>`:''}
+   <text x="24" y="137" fill="#92a9c5" text-anchor="middle" font-size="12">0</text>
+   <text x="216" y="137" fill="#92a9c5" text-anchor="middle" font-size="12">100</text>
+  </svg>
+  <div class="fear-gauge-result" style="color:${valid?zone.color:'#edf5ff'}">${valid?Math.round(n)+'/100':'—'}</div>
+  <div class="fear-gauge-level" style="color:${valid?zone.color:'#93abc5'}">${valid?zone.name:'Brak danych'}</div>
+  <div class="fear-gauge-date">${valid?'Odczyt '+String(observation.date||'—'):'Oczekiwanie na odczyt'}</div>`;
+ return result;
+}
 function drawHome(){
  const l=cycle.latest,ath=cycle.ath,spot=cycle.spot,b=cycle.bottom;
  const facts=$('homeFacts');facts.replaceChildren();
@@ -841,7 +878,7 @@ function drawHome(){
  const bottomDays=b?.date?Math.floor((Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00Z')-Date.parse(b.date+'T00:00:00Z'))/86400000):null;
  facts.appendChild(boxKpi('Dni od wybranego dołka',Number.isFinite(bottomDays)&&bottomDays>=0?bottomDays+' dni':'—',b?.date?b.date+' · '+b.status:'Czekamy na wybór daty','#9db8d8',null,null));
  facts.appendChild(boxKpi('Dni do halvingu',cycle.halving?Math.round(cycle.halving.value)+' dni':'—',cycle.halving?'Szacunek z bloków · '+cycle.halving.date:'Brak aktualnego odczytu','#acc9dd',null,null));
- facts.appendChild(boxKpi('Fear & Greed',cycle.fear?numberFixed(cycle.fear.value,0)+'/100':'—',cycle.fear?'Odczyt '+cycle.fear.date:'Brak danych','#69b5ff',null,'kpi-blue'));
+ facts.appendChild(fearGaugeCard(cycle.fear));
  const area=$('homeAreas');area.replaceChildren();
  area.appendChild(boxKpi('Hossa · indeks szczytu','Wkrótce','Kolejny moduł platformy','#45ce91',null,'kpi-accent'));
  area.appendChild(boxKpi('Bessa · indeks dołka',l?.composite_display!==null&&l?.composite_display!==undefined?numberFixed(l.composite_display)+'/100':'—',l?'Dane '+l.date+' · pokrycie '+(l.coverage??4)+'/9'+' · otwórz ranking':'Oczekiwanie na odczyty','#f47787','bear','kpi-red'));
@@ -849,9 +886,7 @@ function drawHome(){
  area.appendChild(boxKpi('Zainteresowanie','PL '+numberFixed(v1,0)+' / Świat '+numberFixed(v2,0),last?'Odczyt '+last.date+' · moduł YouTube':'Oczekiwanie na dane','#6aaaff','dashboard','kpi-blue'));
  const data=(cycle.history||[]).slice(-1095);
  const trace={x:data.map(r=>r.date),y:data.map(r=>r.price),type:'scatter',mode:'lines',name:'BTC/USD',line:{color:'#ffbf65',width:2.5},hovertemplate:'%{x}<br>%{y:,.0f} USD<extra>BTC</extra>'};
- const t=[trace],overlay=$('showFearOnPrice')?.checked;
- if(overlay){const f=cycle.fear_history||[];t.push({x:f.map(r=>r.date),y:f.map(r=>r.value),yaxis:'y2',type:'scatter',mode:'lines',name:'Fear & Greed',line:{color:'#67b4ff',width:2.6},hovertemplate:'%{x}<br>%{y:.0f}/100<extra>Fear & Greed</extra>'});}
- plot('btcPricePlot',t,{height:365,yaxis:{title:'BTC / USD',rangemode:'tozero'},...(overlay?{yaxis2:{title:'Fear & Greed (0–100)',overlaying:'y',side:'right',range:[0,100],showgrid:false,tickfont:{color:'#69b5ff'}}}:{}),annotations:placeholder(data,'Oczekiwanie na dane ceny BTC')});
+ plot('btcPricePlot',[trace],{height:365,yaxis:{title:'BTC / USD',rangemode:'tozero'},annotations:placeholder(data,'Oczekiwanie na dane ceny BTC')});
 }
 function drawBear(){
  const l=cycle.latest,ath=cycle.ath,h=cycle.history||[];const overview=$('bearOverview');overview.replaceChildren();
@@ -911,7 +946,7 @@ const descriptions={home:['Przegląd cyklu Bitcoin','Cena BTC, halving, Fear & G
 function show(id){view=id;for(const item of document.querySelectorAll('.view'))item.classList.toggle('active',item.id===id);for(const b of document.querySelectorAll('[data-view]'))b.classList.toggle('active',b.dataset.view===id);$('crumbPage').textContent=({home:'Pulpit cyklu',bear:'Bessa',etf:'ETF',dashboard:'Zainteresowanie',channels:'Kanały',history:'Historia',ranking:'Ranking'})[id];$('pageTitle').textContent=descriptions[id][0];$('pageDesc').textContent=descriptions[id][1];window.scrollTo?.(0,0);requestAnimationFrame(()=>{if(id==='home')drawHome();if(id==='bear')drawBear();if(id==='etf')drawETF();if(id==='dashboard')drawDashboard();if(id==='channels')drawChannels();if(id==='history')drawHistory();if(id==='ranking')drawRanking();});}
 for(const btn of document.querySelectorAll('[data-view]'))btn.addEventListener('click',()=>show(btn.dataset.view));for(const btn of document.querySelectorAll('[data-period]'))btn.addEventListener('click',()=>{period=btn.dataset.period==='all'?'all':Number(btn.dataset.period);document.querySelectorAll('[data-period]').forEach(x=>x.classList.toggle('active',x===btn));drawDashboard();});
 for(const btn of document.querySelectorAll('[data-channel-period]'))btn.addEventListener('click',()=>{channelPeriod=btn.dataset.channelPeriod==='all'?'all':Number(btn.dataset.channelPeriod);document.querySelectorAll('[data-channel-period]').forEach(x=>x.classList.toggle('active',x===btn));drawChannels();});
-const fearToggle=$('showFearOnPrice');if(fearToggle)fearToggle.onchange=drawHome;fillSelects();updateFreshness();drawHome();
+fillSelects();updateFreshness();drawHome();
 })();
 </script></body></html>
 '''
@@ -923,11 +958,11 @@ const fearToggle=$('showFearOnPrice');if(fearToggle)fearToggle.onchange=drawHome
     output = output or ROOT / "index.html"
     output.write_text(page, encoding="utf-8")
     all_export(db_path)
-    print(f"[OK] Crypto Cycle Monitor 4.5 — dashboard dla {len(items)} kanałów: {output}")
+    print(f"[OK] Crypto Cycle Monitor 4.5.1 — dashboard dla {len(items)} kanałów: {output}")
 
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5 — Bessa + Altcoin Season")
+    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.1 — Bessa + Altcoin Season")
     parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
     parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
     args=parser.parse_args()
