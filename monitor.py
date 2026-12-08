@@ -683,6 +683,8 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 .app{display:grid;grid-template-columns:235px minmax(0,1fr);min-height:100vh}.sidebar{background:#0b1828;border-right:1px solid #213952;padding:27px 15px;position:sticky;top:0;height:100vh;overflow-y:auto}.brand{display:flex;align-items:center;gap:12px;padding:3px 7px 25px;border-bottom:1px solid #263d54}.coin{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#ffd079,#f09b31);color:#322417;font-size:28px;font-weight:800}.brandname{font-size:14px;letter-spacing:.2px;font-weight:800}.brandsub{color:#9bb4d3;font-size:11px;margin-top:3px}.smalltitle{font-size:10px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:#6789ab;margin:25px 10px 11px}.nav{border:0;width:100%;display:flex;align-items:center;gap:10px;padding:12px;border-radius:9px;color:#a8bed9;background:transparent;text-align:left;cursor:pointer;margin:3px 0}.nav:hover{background:#152a42}.nav.active{color:#f3f8ff;background:#204267;border:1px solid #3c678d}.nav .symbol{font-size:17px;width:22px;text-align:center}.nav.future{opacity:.42;cursor:not-allowed}.nav.future:hover{background:transparent}.nav-note{font-size:11px;color:#728eaa;line-height:1.6;border-top:1px solid #263d54;padding:19px 10px;margin-top:25px}
 .main{min-width:0;max-width:1510px;width:100%;padding:29px 35px 70px;margin:auto}.crumb{font-size:12px;color:#8da7c3;margin-bottom:12px}.head{display:flex;gap:20px;align-items:flex-start;justify-content:space-between;margin-bottom:20px}.h1{font-size:clamp(23px,3vw,34px);font-weight:800;letter-spacing:-.7px;margin:0 0 8px}.lede{color:#a7bfdb;line-height:1.6;margin:0;max-width:800px}.status{border:1px solid #31516b;border-radius:9px;background:#102840;padding:10px 13px;color:#a9c9e6;font-size:12px;white-space:nowrap;line-height:1.6}.status.warn{border-color:#a66b36;background:#372617;color:#ffe1b5}
 .view{display:none}.view.active{display:block}.summary.four{grid-template-columns:repeat(4,minmax(0,1fr))}.section-h{margin:28px 0 0;font-size:17px}.kpi-accent{border-color:#376759;background:#122d2d}.kpi-red{border-color:#713b49;background:#2c1a28}.kpi-blue{border-color:#345d8b}.kpi-gold{border-color:#735a34}.kpi-button{cursor:pointer;text-align:left;width:100%;color:inherit;font:inherit}.kpi-button:hover{filter:brightness(1.13)}.bearbar{background:#26334a;height:9px;border-radius:20px;overflow:hidden;margin-top:8px}.bearbar span{display:block;height:100%;background:#df6875;border-radius:20px}.signal-tag{color:#5cdea7;font-size:11px;font-weight:600;margin-left:10px}.rankrow{padding:16px 3px;border-bottom:1px solid #2b3c54}.rankhead{display:flex;justify-content:space-between;align-items:center;gap:12px}.rankhead b{font-size:14px}.ranknote{font-size:12px;color:#93acc8;margin-top:6px;line-height:1.55}.toggle{font-size:12px;color:#c6d9e8;cursor:pointer;white-space:nowrap}.toolbar{display:flex;gap:9px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:15px 0 7px}.pills{display:flex;gap:6px;flex-wrap:wrap}.pill{border:1px solid #35516f;color:#b8d0ea;padding:8px 13px;border-radius:8px;background:#172b44;cursor:pointer}.pill.active{background:#315c89;color:#fff;border-color:#70a5d5}.select{background:#162c45;color:#edf5ff;border:1px solid #35516f;border-radius:9px;padding:10px 12px;max-width:100%;min-width:220px}.hint{font-size:12px;color:var(--muted);line-height:1.65;margin:8px 0}.panel{background:linear-gradient(140deg,#112339,#0e1e30);border:1px solid var(--stroke);border-radius:15px;padding:21px 23px;margin-top:18px;min-width:0}.panel-title{margin:0 0 7px;font-size:18px;font-weight:750}.panel-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}.plot{width:100%;min-height:360px}.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:22px 0 4px}.kpi{border:1px solid #2e4a63;background:#132a43;border-radius:12px;padding:17px}.kpi .label{font-size:11px;color:#90b0ca;text-transform:uppercase;letter-spacing:.6px}.kpi .value{font-weight:800;font-size:26px;margin:7px 0 3px;font-variant-numeric:tabular-nums}.kpi .desc{font-size:11px;color:#93abc5;line-height:1.5}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.badge{display:inline-block;color:#dceeff;background:#1a3b59;border:1px solid #396587;border-radius:6px;padding:5px 8px;font-size:11px;white-space:nowrap}.channels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0}.channel-button{background:#122740;border:1px solid #294861;border-radius:10px;color:#dff0ff;padding:13px;text-align:left;cursor:pointer}.channel-button:hover,.channel-button.active{border-color:#6eabec;background:#1a3655}.channel-name{font-weight:700;font-size:14px}.channel-meta{font-size:11px;color:#9bb3cd;margin-top:7px}.tablewrap{overflow:auto;max-height:610px}table{width:100%;border-collapse:collapse;min-width:680px}th,td{text-align:left;padding:12px;border-bottom:1px solid #263f56;white-space:nowrap}th{position:sticky;top:0;background:#1b304a;color:#a9c5e1;font-size:11px;text-transform:uppercase;letter-spacing:.5px}td{font-variant-numeric:tabular-nums}td.num{text-align:right}th.num{text-align:right}.subtle{font-size:12px;color:#91aac5}.footer{font-size:11px;color:#859db8;line-height:1.7;margin-top:30px;border-top:1px solid #263e55;padding-top:16px}.empty{color:#9cb7d3;padding:22px}.mini-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.date-tag{font-size:12px;color:#a9c7e4}
+.time-counters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}.time-counter{border:1px solid #34516a;background:#132a43;border-radius:12px;padding:13px 15px;display:flex;flex-direction:column;justify-content:center;min-height:130px}.time-label{font-size:11px;color:#90b0ca;font-weight:600;line-height:1.55}.time-value{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;color:#edf5ff;margin:8px 0 4px}.time-note{font-size:11px;color:#93abc5;line-height:1.45}
+@media(max-width:650px){.time-counters{grid-template-columns:1fr}}
 .fear-gauge-card{display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;background:linear-gradient(150deg,#142740,#0d2136);border-color:#345d8b;min-height:196px;gap:0}
 .fear-gauge-head{align-self:flex-start;text-align:left;width:100%;font-size:11px;color:#90b0ca;text-transform:uppercase;letter-spacing:.6px}
 .fear-gauge-svg{width:100%;max-width:205px;height:103px;display:block;margin:4px auto 0}
@@ -694,7 +696,7 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 </style><script>__PLOTLY_JS__</script></head>
 <body><div class="app">
 <aside class="sidebar">
-  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.1</span></div></div></div>
+  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.2</span></div></div></div>
   <div class="smalltitle">Centrum cyklu</div>
   <div class="nav-holder"><button class="nav active" data-view="home"><span class="symbol">◫</span> Pulpit główny</button><button class="nav" data-view="bear"><span class="symbol">↘</span> Bessa · ranking dołka</button><button class="nav" data-view="etf"><span class="symbol">▥</span> ETF · trend kapitału</button></div>
   <div class="smalltitle">Altcoin Season</div>
@@ -710,7 +712,7 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
     <h2 class="section-h">Trzy obszary rynku</h2>
     <div class="summary" id="homeAreas"></div>
     <section class="panel"><div class="panel-head"><h2 class="panel-title">Historia ceny BTC</h2><span class="badge">BTC / USD</span></div>
-      <p class="hint">Dane BTC: dzienna cena zamknięcia Explore21 (UTC). Wskaźnik Fear &amp; Greed jest pokazywany osobno na pulpicie jako kolorowy miernik, bez zasłaniania wykresu ceny.</p><div id="btcPricePlot" class="plot"></div>
+      <p class="hint">Przesuwaj uchwyty pod wykresem, aby wybrać zakres dat. Dane BTC: dzienna cena zamknięcia Explore21 (UTC). Wskaźnik Fear &amp; Greed jest pokazywany osobno na pulpicie jako kolorowy miernik, bez zasłaniania wykresu ceny.</p><div id="btcPricePlot" class="plot"></div>
       <p class="hint">Dane: <a href="https://charts.explore21.com" target="_blank" rel="noopener">Explore21 (CC BY 4.0)</a>, <a href="https://alternative.me/crypto/fear-and-greed-index/" target="_blank" rel="noopener">Alternative.me</a>. Ostatni pomiar z harmonogramu GitHub Actions.</p>
     </section>
   </section>
@@ -723,7 +725,9 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
     <section class="panel"><div class="panel-head"><h2 class="panel-title">Ranking wskaźników dołka</h2><span class="badge">0–100 pkt za wskaźnik</span></div><div id="bearRank"></div></section>
     <section class="panel"><h2 class="panel-title">Historia łącznego indeksu bessy</h2><div id="bearCompositePlot" class="plot"></div><p class="hint">Pełny indeks powstaje przy 9/9 wskaźnikach. Przy mniejszym pokryciu pokazujemy osobno wynik WSTĘPNY z dostępnych wag — nie jest bezpośrednio porównywalny z pełnym indeksem. ETF nie wpływają na ten wynik. Punkty nie są prawdopodobieństwem dołka.</p></section>
     <div class="two">
-      <section class="panel"><h2 class="panel-title">1. Czasowość</h2><p class="hint">Dni od absolutnego ATH; preferowany przedział 300–400 dni.</p><div id="bearTimePlot" class="plot"></div></section>
+      <section class="panel"><h2 class="panel-title">1. Czasowość — licznik</h2><p class="hint">Bez wykresu: tylko liczba dni. Licznik od dołka jest informacyjny, natomiast punktacja bessy pozostaje liczona od absolutnego ATH (historyczny zakres 300–400 dni).</p>
+        <div class="time-counters"><div class="time-counter"><span class="time-label">Dni od wybranego dołka BTC</span><strong class="time-value" id="bearBottomDays">—</strong><span class="time-note" id="bearBottomNote">Brak daty odniesienia</span></div><div class="time-counter"><span class="time-label">Dni od ATH · wskaźnik rankingu</span><strong class="time-value" id="bearAthDays">—</strong><span class="time-note" id="bearAthNote">Przedział historyczny 300–400 dni</span></div></div>
+      </section>
       <section class="panel"><h2 class="panel-title">2. Procentowość</h2><p class="hint">Obsunięcie BTC względem absolutnego ATH; pozytywny sygnał od −50%.</p><div id="bearDrawPlot" class="plot"></div></section>
       <section class="panel"><h2 class="panel-title">3. MVRV Z-Score</h2><p class="hint">Zielony obszar sygnału: poniżej zera. Dane Explore21; interpretacja według Bitbo.</p><div id="bearZPlot" class="plot"></div><p class="hint"><a href="https://charts.bitbo.io/pl/mvrv-z-score/" target="_blank" rel="noopener">Porównaj z Bitbo ↗</a></p></section>
       <section class="panel"><h2 class="panel-title">4. NUPL</h2><p class="hint">NUPL = 1 − 1 / MVRV Ratio. Roboczy próg startu: 0,125; najmocniejszy sygnał poniżej zera.</p><div id="bearNuplPlot" class="plot"></div><p class="hint"><a href="https://charts.bitbo.io/pl/net-unrealized-profit-loss/" target="_blank" rel="noopener">Porównaj z Bitbo ↗</a></p></section>
@@ -784,7 +788,18 @@ const theme={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{co
 let selected=channels[0]?.id||'';let period=30;let channelPeriod=30;let view='home';
 function pairs(obj){return Object.keys(obj||{}).sort().map(d=>[d,obj[d]]);}
 function limit(date){if(period==='all')return true; const last=(market.at(-1)?.date||channels.flatMap(c=>c.snapshots.map(s=>s[0])).sort().at(-1));if(!last)return false;const t=Date.parse(last+'T12:00:00Z');return Date.parse(date+'T12:00:00Z')>=t-(period-1)*86400000;}
-function plot(id,traces,ext={}){return Plotly.react(id,traces,{...theme,...ext,xaxis:{...theme.xaxis,...(ext.xaxis||{})},yaxis:{...theme.yaxis,...(ext.yaxis||{})}},opts);}
+// Plotly mini-range selector under every dated chart. It changes only the VISIBLE window;
+// it never cuts source records, writes to SQLite, or changes any cycle scores.
+function plot(id,traces,ext={}){
+ const hasDates=(traces||[]).some(t=>(t.x||[]).some(v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v)));
+ const originalXAxis=ext.xaxis||{};
+ const sliderXAxis=hasDates?{rangeslider:{visible:true,thickness:0.14,bgcolor:'#102840',bordercolor:'#355773',borderwidth:1}}:{};
+ const xaxis={...theme.xaxis,...sliderXAxis,...originalXAxis};
+ if(hasDates&&originalXAxis.rangeslider){xaxis.rangeslider={...sliderXAxis.rangeslider,...originalXAxis.rangeslider};}
+ const height=hasDates&&Number.isFinite(ext.height)?ext.height+45:ext.height;
+ const margin=hasDates?{...theme.margin,...(ext.margin||{}),b:Math.max((ext.margin||{}).b||55,67)}:{...theme.margin,...(ext.margin||{})};
+ return Plotly.react(id,traces,{...theme,...ext,...(height?{height}:{}),margin,xaxis,yaxis:{...theme.yaxis,...(ext.yaxis||{})}},opts);
+}
 function placeholder(rows,message){return rows.length?[]:[{text:message,xref:'paper',yref:'paper',x:.5,y:.5,showarrow:false,font:{color:'#acc4de',size:13}}]}
 function latestIndex(c){const dates=Object.keys(c.interest_v42||{}).sort();return dates.length?{date:dates.at(-1),value:c.interest_v42[dates.at(-1)]}:{date:null,value:null}}
 function deltaViews(c){return c.daily_views?.[c.snapshots.at(-1)?.[0]]??null;}
@@ -915,7 +930,13 @@ function drawBear(){
  if(complete.length)t.push({x:complete.map(r=>r.date),y:complete.map(r=>r.composite),type:'scatter',mode:'lines',name:'Indeks pełny 9/9',line:{color:'#ef7783',width:3}});
  plot('bearCompositePlot',t,{height:345,yaxis:{title:'Siła sygnałów (0–100)',range:[0,105]},annotations:placeholder(partial,'Czekamy na dane indeksu')});
  function indicatorPlot(el,key,label,threshold,color){const a=h.slice(-1095).filter(r=>r[key]!==null&&r[key]!==undefined);const traces=[{x:a.map(r=>r.date),y:a.map(r=>r[key]),type:'scatter',mode:'lines',name:label,line:{color:color,width:2.4}}];if(threshold!==null)traces.push({x:a.map(r=>r.date),y:a.map(()=>threshold),type:'scatter',mode:'lines',name:'Próg '+threshold,line:{color:'#7a8ea4',dash:'dash',width:1}});plot(el,traces,{height:315,margin:{l:65,r:18,t:30,b:50},showlegend:true,annotations:placeholder(a,'Oczekiwanie na dane')});}
- indicatorPlot('bearTimePlot','days_since_ath','Dni od ATH',300,'#e5a56e');
+ const b=cycle.bottom;
+ const utcToday=new Date().toISOString().slice(0,10);
+ const daysFromBottom=b?.date?Math.floor((Date.parse(utcToday+'T00:00:00Z')-Date.parse(b.date+'T00:00:00Z'))/86400000):null;
+ $('bearBottomDays').textContent=Number.isFinite(daysFromBottom)&&daysFromBottom>=0?daysFromBottom+' dni':'—';
+ $('bearBottomNote').textContent=b?.date?'Od '+b.date+' · '+(b.status||'data referencyjna'):'Wskaż datę dołka w konfiguracji';
+ $('bearAthDays').textContent=Number.isFinite(l?.days_since_ath)?l.days_since_ath+' dni':'—';
+ $('bearAthNote').textContent=ath?.date?'Od ATH '+ath.date+' · strefa 300–400 dni':'Strefa 300–400 dni od rekordowego ATH';
  indicatorPlot('bearDrawPlot','drawdown_pct','Obsunięcie %',-50,'#f47787');
  indicatorPlot('bearZPlot','mvrv_z','MVRV Z-Score',0,'#82c28c');
  indicatorPlot('bearNuplPlot','nupl','NUPL',0,'#6bc6ab');
@@ -958,11 +979,11 @@ fillSelects();updateFreshness();drawHome();
     output = output or ROOT / "index.html"
     output.write_text(page, encoding="utf-8")
     all_export(db_path)
-    print(f"[OK] Crypto Cycle Monitor 4.5.1 — dashboard dla {len(items)} kanałów: {output}")
+    print(f"[OK] Crypto Cycle Monitor 4.5.2 — dashboard dla {len(items)} kanałów: {output}")
 
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.1 — Bessa + Altcoin Season")
+    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.2 — Bessa + Altcoin Season")
     parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
     parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
     args=parser.parse_args()
