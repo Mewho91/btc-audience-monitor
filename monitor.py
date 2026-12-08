@@ -696,7 +696,7 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 </style><script>__PLOTLY_JS__</script></head>
 <body><div class="app">
 <aside class="sidebar">
-  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.2</span></div></div></div>
+  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.3</span></div></div></div>
   <div class="smalltitle">Centrum cyklu</div>
   <div class="nav-holder"><button class="nav active" data-view="home"><span class="symbol">◫</span> Pulpit główny</button><button class="nav" data-view="bear"><span class="symbol">↘</span> Bessa · ranking dołka</button><button class="nav" data-view="etf"><span class="symbol">▥</span> ETF · trend kapitału</button></div>
   <div class="smalltitle">Altcoin Season</div>
@@ -723,7 +723,7 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
       <p class="hint">Czasowość i Procentowość są liczone od absolutnego ATH (All-Time High), a nie od lokalnych szczytów. NUPL jest liczony wyłącznie ze zwykłego MVRV Ratio. Punktacja pozostaje robocza do kalibracji na historycznych cyklach.</p>
     </div>
     <section class="panel"><div class="panel-head"><h2 class="panel-title">Ranking wskaźników dołka</h2><span class="badge">0–100 pkt za wskaźnik</span></div><div id="bearRank"></div></section>
-    <section class="panel"><h2 class="panel-title">Historia łącznego indeksu bessy</h2><div id="bearCompositePlot" class="plot"></div><p class="hint">Pełny indeks powstaje przy 9/9 wskaźnikach. Przy mniejszym pokryciu pokazujemy osobno wynik WSTĘPNY z dostępnych wag — nie jest bezpośrednio porównywalny z pełnym indeksem. ETF nie wpływają na ten wynik. Punkty nie są prawdopodobieństwem dołka.</p></section>
+    <section class="panel"><h2 class="panel-title">Historia łącznego indeksu bessy</h2><div id="bearCompositePlot" class="plot"></div><p class="hint">Najedź na linię indeksu, aby zobaczyć jego wartość oraz cenę BTC w tym samym dniu (zamknięcie UTC). Cena nie jest osobną linią, dzięki czemu wykres pozostaje czytelny. Pełny indeks powstaje przy 9/9 wskaźnikach. Przy mniejszym pokryciu pokazujemy osobno wynik WSTĘPNY z dostępnych wag — nie jest bezpośrednio porównywalny z pełnym indeksem. ETF nie wpływają na ten wynik. Punkty nie są prawdopodobieństwem dołka.</p></section>
     <div class="two">
       <section class="panel"><h2 class="panel-title">1. Czasowość — licznik</h2><p class="hint">Bez wykresu: tylko liczba dni. Licznik od dołka jest informacyjny, natomiast punktacja bessy pozostaje liczona od absolutnego ATH (historyczny zakres 300–400 dni).</p>
         <div class="time-counters"><div class="time-counter"><span class="time-label">Dni od wybranego dołka BTC</span><strong class="time-value" id="bearBottomDays">—</strong><span class="time-note" id="bearBottomNote">Brak daty odniesienia</span></div><div class="time-counter"><span class="time-label">Dni od ATH · wskaźnik rankingu</span><strong class="time-value" id="bearAthDays">—</strong><span class="time-note" id="bearAthNote">Przedział historyczny 300–400 dni</span></div></div>
@@ -926,8 +926,14 @@ function drawBear(){
  if(active){const flag=document.createElement('span');flag.className='signal-tag';flag.textContent='● Strefa sygnału';name.appendChild(flag);}
  const value=document.createElement('strong');value.textContent=o.score!==null?numberFixed(o.score)+'/100':'Brak danych';value.style.color='#f47787';head.append(name,value);const bar=document.createElement('div');bar.className='bearbar';const fill=document.createElement('span');fill.style.width=(o.score??0)+'%';bar.appendChild(fill);const note=document.createElement('div');note.className='ranknote';const observed=l?.observed_at?.[o.key];note.textContent=(o.raw===null||o.raw===undefined?'Odczyt: —':'Odczyt: '+numberFixed(o.raw,o.key==='time'?0:2)+' '+o.unit)+(observed?' · źródło: '+observed:'')+' · '+o.info;e.append(head,bar,note);rank.appendChild(e);}
  const complete=h.filter(r=>r.composite!==null),partial=h.filter(r=>r.composite_partial!==null);
- const t=[];if(partial.length)t.push({x:partial.map(r=>r.date),y:partial.map(r=>r.composite_partial),type:'scatter',mode:'lines',name:'Indeks wstępny (zmienne pokrycie)',line:{color:'#bb8190',width:1.6,dash:'dot'}});
- if(complete.length)t.push({x:complete.map(r=>r.date),y:complete.map(r=>r.composite),type:'scatter',mode:'lines',name:'Indeks pełny 9/9',line:{color:'#ef7783',width:3}});
+ // The daily close is already stored beside each index observation in cycle.history.
+ // Custom data is aligned by record, so the hover always shows BTC from the EXACT SAME DAY.
+ // Keep the BTC price out of chart traces: this graph is about the bottom index.
+ const priceAtDate=r=>Number.isFinite(r.price)?new Intl.NumberFormat('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}).format(r.price)+' USD':'brak danych';
+ const indexHover=(kind)=>'<b>%{x}</b><br>'+kind+': <b>%{y:.1f} / 100</b><br>Cena BTC (zamknięcie UTC): <b>%{customdata}</b><extra></extra>';
+ const t=[];
+ if(partial.length)t.push({x:partial.map(r=>r.date),y:partial.map(r=>r.composite_partial),customdata:partial.map(priceAtDate),type:'scatter',mode:'lines',name:'Indeks wstępny (zmienne pokrycie)',line:{color:'#bb8190',width:1.6,dash:'dot'},hovertemplate:indexHover('Indeks wstępny')});
+ if(complete.length)t.push({x:complete.map(r=>r.date),y:complete.map(r=>r.composite),customdata:complete.map(priceAtDate),type:'scatter',mode:'lines',name:'Indeks pełny 9/9',line:{color:'#ef7783',width:3},hovertemplate:indexHover('Indeks pełny')});
  plot('bearCompositePlot',t,{height:345,yaxis:{title:'Siła sygnałów (0–100)',range:[0,105]},annotations:placeholder(partial,'Czekamy na dane indeksu')});
  function indicatorPlot(el,key,label,threshold,color){const a=h.slice(-1095).filter(r=>r[key]!==null&&r[key]!==undefined);const traces=[{x:a.map(r=>r.date),y:a.map(r=>r[key]),type:'scatter',mode:'lines',name:label,line:{color:color,width:2.4}}];if(threshold!==null)traces.push({x:a.map(r=>r.date),y:a.map(()=>threshold),type:'scatter',mode:'lines',name:'Próg '+threshold,line:{color:'#7a8ea4',dash:'dash',width:1}});plot(el,traces,{height:315,margin:{l:65,r:18,t:30,b:50},showlegend:true,annotations:placeholder(a,'Oczekiwanie na dane')});}
  const b=cycle.bottom;
@@ -979,11 +985,11 @@ fillSelects();updateFreshness();drawHome();
     output = output or ROOT / "index.html"
     output.write_text(page, encoding="utf-8")
     all_export(db_path)
-    print(f"[OK] Crypto Cycle Monitor 4.5.2 — dashboard dla {len(items)} kanałów: {output}")
+    print(f"[OK] Crypto Cycle Monitor 4.5.3 — dashboard dla {len(items)} kanałów: {output}")
 
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.2 — Bessa + Altcoin Season")
+    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.3 — Bessa + Altcoin Season")
     parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
     parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
     args=parser.parse_args()
