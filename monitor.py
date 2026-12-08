@@ -691,12 +691,33 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 .fear-gauge-result{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.04}
 .fear-gauge-level{font-size:12px;font-weight:700;line-height:1.45;margin-top:3px}
 .fear-gauge-date{font-size:11px;color:#93abc5;margin-top:4px}
+/* Bottom-signal strength dial: green describes favorable bottom conditions,
+   while the Bessa navigation category remains red. */
+.bear-score-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(250px,.7fr);gap:17px;margin:17px 0 16px;align-items:stretch}
+.bear-gauge-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:19px 18px 17px;border-radius:14px;border:1px solid #326956;background:radial-gradient(ellipse at 50% 30%,#174939 0%,#102d2b 48%,#101e31 93%);min-width:0}
+.bear-gauge-title{font-size:15px;line-height:1.4;font-weight:800;letter-spacing:.1px;color:#ddffec}
+.bear-gauge-sub{font-size:11px;color:#a6d9c4;line-height:1.45}
+.bear-gauge-svg{display:block;width:min(254px,100%);height:auto;margin:1px auto 0;overflow:visible}
+.bear-gauge-description{font-size:12px;line-height:1.6;color:#c0e0d0;max-width:530px;min-height:36px;margin:0 auto 6px}
+.bear-gauge-full{font-size:11px;color:#92cba9;margin:1px 0 3px}
+.bear-gauge-prelim{color:#ffd69b;font-weight:750}
+.bear-gauge-legend{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;align-self:stretch;margin-top:8px}
+.bear-gauge-legend-item{padding:9px 5px;border:1px solid #294f47;border-radius:8px;background:#132b2c;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;line-height:1.3;min-width:0}
+.bear-gauge-legend-item.active{border-color:#5de1a6;background:#1a4939;box-shadow:0 0 0 1px #38956b inset}
+.bear-gauge-dot{width:13px;height:7px;border-radius:9px;display:inline-block}
+.bear-gauge-range{font-size:12px;font-weight:800;color:#e6fff0;font-variant-numeric:tabular-nums}
+.bear-gauge-name{font-size:10px;color:#bbd7cb}
+.bear-side-kpis{display:grid;grid-template-rows:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.bear-side-kpis .kpi{display:flex;flex-direction:column;justify-content:center}
+@media(max-width:940px){.bear-score-layout{grid-template-columns:1fr}.bear-side-kpis{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto}}
+@media(max-width:520px){.bear-side-kpis{grid-template-columns:1fr}.bear-gauge-legend{grid-template-columns:repeat(3,minmax(0,1fr))}.bear-gauge-card{padding:16px 10px}}
+
 @media (prefers-reduced-motion:no-preference){.fear-needle{transition:transform .35s ease}}
 @media(max-width:1000px){.summary.four{grid-template-columns:repeat(2,minmax(0,1fr))}.app{grid-template-columns:1fr}.sidebar{position:static;height:auto;padding:10px 16px}.brand{padding-bottom:10px}.smalltitle,.nav-note{display:none}.nav-holder{display:flex;flex-wrap:wrap;gap:5px}.nav{width:auto;padding:8px}.nav.future{display:none}.main{padding:20px 14px 40px}}@media(max-width:650px){.summary.four{grid-template-columns:repeat(2,minmax(0,1fr))}.head{flex-direction:column}.summary,.two,.channels{grid-template-columns:1fr}.panel{padding:14px 9px}.main{padding:17px 9px}.h1{font-size:24px}.status{white-space:normal}}
 </style><script>__PLOTLY_JS__</script></head>
 <body><div class="app">
 <aside class="sidebar">
-  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.3</span></div></div></div>
+  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.4</span></div></div></div>
   <div class="smalltitle">Centrum cyklu</div>
   <div class="nav-holder"><button class="nav active" data-view="home"><span class="symbol">◫</span> Pulpit główny</button><button class="nav" data-view="bear"><span class="symbol">↘</span> Bessa · ranking dołka</button><button class="nav" data-view="etf"><span class="symbol">▥</span> ETF · trend kapitału</button></div>
   <div class="smalltitle">Altcoin Season</div>
@@ -719,7 +740,7 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
   <section id="bear" class="view">
     <div class="panel bear-overview">
       <div class="panel-head"><div><h2 class="panel-title">BESSA · poszukiwanie dołka BTC</h2><p class="hint">Im wyższy wynik, tym silniejsze historyczne przesłanki dołka. To nie jest prognoza ceny ani sygnał transakcyjny.</p></div><span class="badge">9 wskaźników · model eksperymentalny</span></div>
-      <div class="summary" id="bearOverview"></div>
+      <div class="bear-score-layout"><div id="bearGauge"></div><div class="bear-side-kpis" id="bearOverview"></div></div>
       <p class="hint">Czasowość i Procentowość są liczone od absolutnego ATH (All-Time High), a nie od lokalnych szczytów. NUPL jest liczony wyłącznie ze zwykłego MVRV Ratio. Punktacja pozostaje robocza do kalibracji na historycznych cyklach.</p>
     </div>
     <section class="panel"><div class="panel-head"><h2 class="panel-title">Ranking wskaźników dołka</h2><span class="badge">0–100 pkt za wskaźnik</span></div><div id="bearRank"></div></section>
@@ -903,10 +924,59 @@ function drawHome(){
  const trace={x:data.map(r=>r.date),y:data.map(r=>r.price),type:'scatter',mode:'lines',name:'BTC/USD',line:{color:'#ffbf65',width:2.5},hovertemplate:'%{x}<br>%{y:,.0f} USD<extra>BTC</extra>'};
  plot('btcPricePlot',[trace],{height:365,yaxis:{title:'BTC / USD',rangemode:'tozero'},annotations:placeholder(data,'Oczekiwanie na dane ceny BTC')});
 }
+// Score 0–100 is the strength of the signals, NOT the probability of a market bottom.
+// This is a presentation-only component; the existing index calculation remains unchanged.
+function bottomStrengthBand(value){
+ if(value>=85)return {label:'Wyjątkowo silny',color:'#16df93',description:'Wyjątkowo silna zbieżność z przyjętymi historycznymi warunkami dołków BTC.'};
+ if(value>=70)return {label:'Bardzo silny',color:'#26c98c',description:'Warunki rynkowe w wysokim stopniu przypominają historyczne okolice dołków BTC.'};
+ if(value>=50)return {label:'Podwyższony',color:'#70d9aa',description:'Coraz więcej wskaźników osiąga poziomy charakterystyczne dla późnych etapów bessy.'};
+ if(value>=30)return {label:'Umiarkowany',color:'#a9bf83',description:'Pojawiają się przesłanki dołka, ale wiele wskaźników nie daje jeszcze potwierdzenia.'};
+ return {label:'Słaby sygnał',color:'#809ca0',description:'Niewiele wskaźników osiąga warunki charakterystyczne dla historycznych dołków BTC.'};
+}
+function bottomStrengthGauge(rawScore,record,isFull){
+ const value=Number(rawScore),valid=rawScore!==null&&rawScore!==undefined&&Number.isFinite(value)&&value>=0&&value<=100;
+ const n=valid?Math.max(0,Math.min(100,value)):0;
+ const band=valid?bottomStrengthBand(n):{label:'Brak danych',color:'#7793a3',description:'Oczekiwanie na dane wskaźników bessowych.'};
+ const legend=[
+  {low:0,high:29,caption:'Słaby',color:'#809ca0'},
+  {low:30,high:49,caption:'Umiarkowany',color:'#a9bf83'},
+  {low:50,high:69,caption:'Podwyższony',color:'#70d9aa'},
+  {low:70,high:84,caption:'Bardzo silny',color:'#26c98c'},
+  {low:85,high:100,caption:'Wyjątkowo silny',color:'#16df93'}
+ ];
+ const circ=2*Math.PI*91;
+ const progress=valid?(circ*n/100).toFixed(2):'0';
+ const gauge=document.createElement('div');gauge.className='bear-gauge-card';
+ const approx=record&&!isFull;
+ const coverage=Number.isFinite(record?.coverage)?record.coverage:0;
+ gauge.innerHTML=`
+  <div class="bear-gauge-title">Indeks sygnałów dołka BTC</div>
+  <div class="bear-gauge-sub">Zgodność z historycznymi warunkami dołka</div>
+  <svg class="bear-gauge-svg" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Indeks sygnałów dołka BTC: ${valid?numberFixed(n)+' na 100, '+band.label:'brak danych'}${approx?', wynik wstępny':''}">
+   <defs><linearGradient id="bearDialGreen" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#4c8d70"/><stop offset="44%" stop-color="#49be8b"/><stop offset="100%" stop-color="#20e49a"/></linearGradient></defs>
+   <circle cx="120" cy="120" r="91" fill="none" stroke="#26453d" stroke-width="19"/>
+   ${valid&&n>0?`<circle cx="120" cy="120" r="91" fill="none" stroke="url(#bearDialGreen)" stroke-width="19" stroke-linecap="round" stroke-dasharray="${progress} ${circ.toFixed(2)}" transform="rotate(-90 120 120)"/>`:''}
+   <circle cx="120" cy="120" r="72" fill="#092b26" fill-opacity="0.85" stroke="#356652" stroke-width="1"/>
+   <text x="120" y="116" text-anchor="middle" font-size="51" font-weight="800" fill="${valid?band.color:'#edf5ff'}" font-family="Inter,Segoe UI,Arial,sans-serif">${valid?numberFixed(n,0):'—'}</text>
+   <text x="120" y="139" text-anchor="middle" font-size="14" fill="#afdbc9" font-family="Inter,Segoe UI,Arial,sans-serif">/ 100 punktów</text>
+   <text x="120" y="161" text-anchor="middle" font-size="13" font-weight="700" fill="${band.color}" font-family="Inter,Segoe UI,Arial,sans-serif">${band.label}</text>
+  </svg>
+  <div class="bear-gauge-description">${band.description}</div>
+  <div class="bear-gauge-full ${approx?'bear-gauge-prelim':''}">${approx?'WYNIK WSTĘPNY · ':isFull?'Wynik pełny · ':''}pokrycie ${coverage}/9 wskaźników · ${record?.date||'brak daty'}</div>
+  <div class="bear-gauge-legend" role="group" aria-label="Legenda punktacji indeksu">
+   ${legend.map((z,i)=>`<div class="bear-gauge-legend-item ${valid&&n>=z.low&&n<=z.high+(i===legend.length-1?0:0.999)?'active':''}">
+    <span class="bear-gauge-dot" style="background:${z.color}"></span>
+    <span class="bear-gauge-range">${z.low}–${z.high}</span>
+    <span class="bear-gauge-name">${z.caption}</span>
+   </div>`).join('')}
+  </div>
+  <div class="bear-gauge-sub">Wynik nie oznacza prawdopodobieństwa ani gwarancji osiągnięcia dołka BTC.</div>`;
+ return gauge;
+}
 function drawBear(){
  const l=cycle.latest,ath=cycle.ath,h=cycle.history||[];const overview=$('bearOverview');overview.replaceChildren();
  const index=l?.composite_display,full=l?.composite!==null&&l?.composite!==undefined;
- overview.appendChild(kpi(full?'Indeks dołka (pełny)':'Indeks dołka (WSTĘPNY)',Number.isFinite(index)?numberFixed(index)+'/100':'—',l?'Pokrycie '+(l.coverage??0)+'/9 · '+(l.weight_covered??0)+'% wag · '+l.date:'Brak danych','#f47787'));
+ const dial=$('bearGauge');dial.replaceChildren();dial.appendChild(bottomStrengthGauge(index,l,full));
  overview.appendChild(kpi('Historyczne ATH',ath?new Intl.NumberFormat('pl-PL',{maximumFractionDigits:0}).format(ath.price)+' USD':'—',ath?'Rekord '+ath.date+' · CoinGecko':'Pobieranie ATH', '#ffbf65'));
  overview.appendChild(kpi('BTC względem ATH',l?.drawdown_pct!==null&&l?.drawdown_pct!==undefined?numberFixed(l.drawdown_pct)+'%':'—',l?'Zamknięcie '+l.date:'Brak danych','#f47787'));
  const specs=[
@@ -985,11 +1055,11 @@ fillSelects();updateFreshness();drawHome();
     output = output or ROOT / "index.html"
     output.write_text(page, encoding="utf-8")
     all_export(db_path)
-    print(f"[OK] Crypto Cycle Monitor 4.5.3 — dashboard dla {len(items)} kanałów: {output}")
+    print(f"[OK] Crypto Cycle Monitor 4.5.4 — dashboard dla {len(items)} kanałów: {output}")
 
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.3 — Bessa + Altcoin Season")
+    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.4 — Bessa + Altcoin Season")
     parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
     parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
     args=parser.parse_args()
