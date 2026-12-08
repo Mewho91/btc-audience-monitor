@@ -659,6 +659,185 @@ def monthly_market_index(channels: list[dict]) -> list[dict]:
     return out
 
 
+
+# Public Pages must never contain a copy of the owner's unencrypted indicator logic.
+# Full dashboard HTML is generated in memory and encrypted BEFORE index.html is written.
+def encrypt_owner_html(private_html: str, password: str) -> dict:
+    """AES-256-GCM with a new random nonce/salt each render; derive key with PBKDF2-SHA256.
+
+    Node.js is already present on GitHub-hosted Actions runners. This avoids introducing
+    a new Python dependency into the existing data-collection workflow.
+    """
+    import subprocess
+    if len(password) < 16:
+        raise ValueError('DASHBOARD_PASSWORD musi mieć co najmniej 16 znaków. Wybierz mocne unikatowe hasło.')
+    node_program = r"""
+const crypto=require('node:crypto');
+const password=process.env.DASHBOARD_PASSWORD;
+const salt=crypto.randomBytes(16), iv=crypto.randomBytes(12);
+const key=crypto.pbkdf2Sync(Buffer.from(password,'utf8'),salt,600000,32,'sha256');
+const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+const chunks=[];
+process.stdin.on('data',x=>chunks.push(x));
+process.stdin.on('end',()=>{
+  const input=Buffer.concat(chunks);
+  const encrypted=Buffer.concat([cipher.update(input),cipher.final(),cipher.getAuthTag()]);
+  process.stdout.write(JSON.stringify({version:1,iterations:600000,
+    salt:salt.toString('base64'),iv:iv.toString('base64'),
+    ciphertext:encrypted.toString('base64')}));
+});
+"""
+    env=dict(os.environ)
+    env['DASHBOARD_PASSWORD']=password
+    try:
+        result=subprocess.run(['node','-e',node_program],input=private_html.encode('utf-8'),
+                              capture_output=True,env=env,check=True,timeout=120)
+    except (OSError,subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+        # Fail closed. Never fall back to writing plaintext private dashboard to Pages.
+        raise RuntimeError('Nie udało się zaszyfrować prywatnego panelu; publikacja została przerwana.') from exc
+    return json.loads(result.stdout)
+
+
+def render_public_site(cycle: dict,items: list, market: list, vault: dict | None) -> str:
+    """A separate, deliberately limited public dashboard: NO scores, thresholds, weights or indicator histories."""
+    spot=cycle.get('spot') or {}
+    latest=cycle.get('latest') or {}
+    if not isinstance(spot,dict): spot={}
+    if not isinstance(latest,dict): latest={}
+    btc_history=cycle.get('history') or []
+    prices=[]
+    for r in btc_history[-730:]:
+        if isinstance(r,dict) and isinstance(r.get('price'),(int,float)) and r.get('date'):
+            prices.append({'date':r['date'],'value':round(r['price'],2)})
+    fear=cycle.get('fear') or {}
+    etf=cycle.get('etf') or {}
+    if not isinstance(fear,dict): fear={}
+    if not isinstance(etf,dict): etf={}
+    halving=cycle.get('halving') or {}
+    if not isinstance(halving,dict): halving={}
+    public={
+        'spot':{'value':spot.get('value') if spot else latest.get('price'),'date':spot.get('date')},
+        'halving':{'value':halving.get('value'),'date':halving.get('date')},
+        'fear':{'value':fear.get('value'),'date':fear.get('date')},
+        'prices':prices,
+        'market':[{'date':m.get('date'),'pl':m.get('pl'),'world':m.get('world')} for m in market[-365:]],
+        'channels':[{'title':str(o.get('title','')),'group':str(o.get('group',''))} for o in items],
+        'etf':{'flow7_usd':etf.get('flow7_usd'),'flow21_usd':etf.get('flow21_usd'),'last_date':etf.get('last_date')},
+    }
+    def safe(x):
+        return json.dumps(x,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
+    public_json=safe(public)
+    vault_json=safe(vault)
+    # No portion of the private HTML, including labels and explanatory text,
+    # is placed in the public template outside the authenticated ciphertext.
+    template=r"""<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Cycle Monitor · widok publiczny</title>
+<meta name="robots" content="noindex,nofollow">
+<style>
+:root{color-scheme:dark;--base:#07111d;--pane:#101e31;--stroke:#294159;--white:#edf5ff;--muted:#91a9c5;--gold:#ffbf65;--blue:#6aaaff}
+*{box-sizing:border-box}body{margin:0;background:#07111d;color:var(--white);font:14px Inter,Segoe UI,Arial,sans-serif}
+a{color:#8ac2ff}button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid #6aaaff;outline-offset:3px}
+.wrap{max-width:1230px;padding:24px 23px 65px;margin:auto}.header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-bottom:1px solid #294159;padding-bottom:19px}
+.brand{display:flex;align-items:center;gap:11px;flex:1}.coin{display:grid;place-items:center;width:47px;height:47px;background:linear-gradient(135deg,#ffd079,#f09b31);color:#322417;border-radius:12px;font-size:30px;font-weight:800}
+h1{font-size:23px;margin:0}h2{font-size:19px;margin:0 0 10px}.muted{color:var(--muted);font-size:12px;line-height:1.55}.gold{color:var(--gold)}
+.btn{background:#234e77;border:1px solid #4d86ad;color:white;padding:11px 15px;border-radius:9px;font-weight:700}.btn:hover{background:#32608d}.smalltitle{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#7e9cbb;margin:25px 0 12px;font-weight:800}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.card{background:linear-gradient(145deg,#132b44,#0e2033);border:1px solid #294159;border-radius:13px;padding:17px;min-width:0}
+.card strong{display:block;font-size:25px;margin:10px 0 4px;overflow-wrap:anywhere}.fearring{display:grid;place-items:center;position:relative;width:102px;height:102px;border-radius:50%;margin:12px auto 8px;background:conic-gradient(from -90deg,#2c4b5e 0% 100%)}.fearring:before{content:"";position:absolute;inset:12px;background:#102338;border-radius:50%}.fearring strong{position:relative;z-index:1;font-size:22px;margin:0}.card h3{margin:0;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#90b0ca}
+.three{grid-template-columns:repeat(3,minmax(0,1fr))}.panel{background:linear-gradient(145deg,#12273d,#0c1c2e);border:1px solid #294159;border-radius:14px;padding:21px;margin-top:17px}
+.chart{display:block;width:100%;height:auto;max-height:300px;aspect-ratio:3/1;min-height:180px;background:#0b1c2b;border-radius:9px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#b1ccdf;margin-top:10px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.pill{display:inline-block;border:1px solid #35617d;background:#132941;border-radius:8px;padding:6px 9px;color:#9ebbd6;font-size:11px}
+.private-panel{border-color:#3a7768;background:radial-gradient(ellipse at 70% 0%,#174939,#101e31 80%)}.private-panel p{max-width:720px;color:#bcd8d0;line-height:1.7}
+.input{max-width:420px;width:100%;padding:12px 13px;border-radius:9px;border:1px solid #497363;background:#061b1b;color:white;margin-right:8px}
+form{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.warn{color:#f7d199;font-size:12px;line-height:1.5}.footer{margin-top:24px;color:#89a7bc;font-size:11px;line-height:1.6;border-top:1px solid #294159;padding-top:16px}
+#ownerShell{position:fixed;inset:0;background:#07111d;z-index:10;display:none}#ownerReport{border:0;width:100%;height:100%;display:block}
+#exitOwner{position:fixed;top:8px;right:10px;z-index:12;background:#152f36;color:#d4f7e9;border:1px solid #42785e;border-radius:8px;font-size:11px;padding:8px 11px}
+#tooltip{position:fixed;pointer-events:none;display:none;background:#102d43;border:1px solid #416783;padding:8px 11px;border-radius:7px;z-index:5;font-size:12px;color:#e3f7ff}
+@media(max-width:900px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.wrap{padding:16px 10px 40px}.cards,.three{grid-template-columns:1fr}.header{align-items:flex-start}h1{font-size:19px}.chart{min-height:145px}}
+</style></head>
+<body><div id="publicShell" class="wrap">
+<header class="header"><div class="brand"><div class="coin">₿</div><div><h1>CRYPTO CYCLE MONITOR</h1><div class="muted">Widok publiczny · 4.5.6</div></div></div><a class="btn" href="#owner">🔒 Prywatna analiza</a></header>
+<div class="smalltitle">Bitcoin · dane rynkowe</div>
+<div class="cards">
+<div class="card"><h3>Cena BTC / USD</h3><strong class="gold" id="price">—</strong><span class="muted" id="priceDate">Odczyt rynkowy</span></div>
+<div class="card"><h3>Do halvingu</h3><strong id="halving">—</strong><span class="muted">Prognoza na podstawie bloków</span></div>
+<div class="card"><h3>Fear &amp; Greed</h3><div class="fearring" id="fearRing"><strong id="fear">—</strong></div><span class="muted" id="fearDate">Nastroje rynkowe</span></div>
+<div class="card"><h3>Trend kapitału ETF</h3><strong id="etf7">—</strong><span class="muted" id="etfDate">Przepływ netto · 7 sesji</span></div>
+</div>
+<div class="smalltitle">Historia</div>
+<section class="panel"><h2>Cena Bitcoin</h2><p class="muted">Historyczne dzienne ceny BTC (USD). Najedź na linię, aby zobaczyć wartość.</p><svg class="chart" id="pricePlot" role="img" aria-label="Historyczna cena BTC" viewBox="0 0 960 300" preserveAspectRatio="none"></svg></section>
+<section class="panel"><h2>Zainteresowanie rynkiem · Polska / Świat</h2><p class="muted">Indeksy zainteresowania kanałów YouTube. Poziom 100 oznacza typową aktywność.</p><svg class="chart" id="marketPlot" role="img" aria-label="Indeksy zainteresowania YouTube" viewBox="0 0 960 300" preserveAspectRatio="none"></svg><div class="legend"><span><i class="dot" style="background:#6aaaff"></i>Polska</span><span><i class="dot" style="background:#44d7b6"></i>Świat</span></div></section>
+<div class="smalltitle">Moduły platformy</div>
+<div class="cards three">
+<div class="card"><h3>Hossa</h3><strong style="color:#45ce91">W przygotowaniu</strong><div class="muted">Analiza wskaźników szczytu cyklu</div></div>
+<div class="card"><h3>Bessa</h3><strong style="font-size:19px;color:#70d9aa">🔒 Analiza prywatna</strong><div class="muted">Szczegóły metody, progi i wagi nie są publikowane</div></div>
+<div class="card"><h3>Zainteresowanie rynkiem</h3><strong style="font-size:20px;color:#6aaaff" id="channelCount">—</strong><div class="muted">Monitorowane kanały YouTube</div></div>
+</div>
+<section class="panel private-panel" id="owner"><h2>🔒 Panel właściciela</h2><p>Pełny Crypto Cycle Monitor — z rankingami, historią, wykresami, progami i punktacją — jest chroniony hasłem i nie jest udostępniany publicznie.</p>
+<form id="unlockForm"><input class="input" type="password" id="password" placeholder="Hasło właściciela" autocomplete="off" required aria-label="Hasło do prywatnej analizy"><button class="btn" type="submit">Otwórz prywatny panel</button></form>
+<div class="warn" role="status" id="unlockStatus" style="margin-top:12px"></div>
+</section>
+<div class="footer">Crypto Cycle Monitor · informacje publiczne mają charakter analityczny, nie stanowią rekomendacji transakcyjnych. Prywatna analiza jest szyfrowana i odblokowywana lokalnie w przeglądarce.</div>
+</div>
+<div id="ownerShell"><button id="exitOwner" type="button">🔒 Zamknij panel prywatny</button><iframe id="ownerReport" title="Crypto Cycle Monitor — panel prywatny"></iframe></div>
+<div id="tooltip"></div>
+<script type="application/json" id="publicData">__PUBLIC_DATA__</script>
+<script type="application/json" id="vaultData">__VAULT_DATA__</script>
+<script>
+(()=>{'use strict';
+const data=JSON.parse(document.getElementById('publicData').textContent);
+const vault=JSON.parse(document.getElementById('vaultData').textContent);
+const fmt=v=>Number.isFinite(v)?new Intl.NumberFormat('pl-PL',{maximumFractionDigits:0}).format(v):'—';
+const spot=data.spot||{},fear=data.fear||{},etf=data.etf||{};
+document.getElementById('price').textContent=Number.isFinite(spot.value)?fmt(spot.value)+' $':'—';
+document.getElementById('priceDate').textContent=spot.date||'Brak odczytu';
+document.getElementById('halving').textContent=Number.isFinite(data.halving?.value)?fmt(data.halving.value)+' dni':'—';
+document.getElementById('fear').textContent=Number.isFinite(fear.value)?fmt(fear.value)+' / 100':'—';
+document.getElementById('fearDate').textContent=fear.date||'Brak odczytu';if(Number.isFinite(fear.value)){const q=Math.min(100,Math.max(0,fear.value)),c=q<25?'#dc5c64':q<45?'#e7a34e':q<55?'#dccd76':q<75?'#78c18a':'#28c994';document.getElementById('fearRing').style.background=`conic-gradient(from -90deg,${c} 0% ${q}%,#2c4b5e ${q}% 100%)`;}
+document.getElementById('etf7').textContent=Number.isFinite(etf.flow7_usd)?fmt(etf.flow7_usd/1000000)+' mln USD':'—';
+document.getElementById('etfDate').textContent=etf.last_date||'Oczekiwanie na dane';
+document.getElementById('channelCount').textContent=(data.channels||[]).length+' kanałów';
+const tooltip=document.getElementById('tooltip');
+function drawSvg(svgId,series){
+ const svg=document.getElementById(svgId),w=960,h=300,p=32;
+ const all=series.flatMap(s=>s.values.filter(x=>x&&Number.isFinite(x.value)&&x.date));
+ if(!all.length){svg.innerHTML='<text x="45" y="150" fill="#91a9c5" font-size="22">Oczekiwanie na dane</text>';return;}
+ const dates=[...new Set(all.map(x=>x.date))].sort(), xs=new Map(dates.map((date,i)=>[date,p+i*(w-2*p)/Math.max(1,dates.length-1)]));
+ const values=all.map(x=>x.value),lo=Math.min(...values),hi=Math.max(...values),delta=Math.max(1e-8,hi-lo);
+ const Y=v=>p+(h-2*p)*(1-(v-lo)/delta);
+ let str=''; for(let i=0;i<5;i++){const y=p+i*(h-2*p)/4;str+=`<line x1="${p}" y1="${y}" x2="${w-p}" y2="${y}" stroke="#24415a" stroke-width="1"/><text x="5" y="${y+4}" font-size="12" fill="#86a5bd">${fmt(hi-i*delta/4)}</text>`;}
+ for(const serie of series){const coords=serie.values.filter(x=>x&&Number.isFinite(x.value)&&x.date).map(x=>`${xs.get(x.date).toFixed(1)},${Y(x.value).toFixed(1)}`).join(' ');if(coords)str+=`<polyline fill="none" stroke="${serie.color}" stroke-width="2.7" points="${coords}"/>`;}
+ str+=`<text x="${p}" y="${h-5}" font-size="12" fill="#86a5bd">${dates[0]}</text><text x="${w-p}" y="${h-5}" font-size="12" text-anchor="end" fill="#86a5bd">${dates[dates.length-1]}</text>`;
+ svg.innerHTML=str;
+ svg.addEventListener('pointermove',ev=>{const rect=svg.getBoundingClientRect();const at=Math.round((Math.min(1,Math.max(0,(ev.clientX-rect.left)/rect.width))*(w)-p)/(w-2*p)*(dates.length-1));const dt=dates[Math.min(dates.length-1,Math.max(0,at))];let body=dt;for(const s of series){const val=s.values.find(v=>v.date===dt);if(val&&Number.isFinite(val.value))body+=' · '+s.label+': '+fmt(val.value);}
+ tooltip.textContent=body;tooltip.style.display='block';tooltip.style.left=Math.min(window.innerWidth-220,ev.clientX+10)+'px';tooltip.style.top=(ev.clientY+12)+'px';});
+ svg.addEventListener('pointerleave',()=>tooltip.style.display='none');
+}
+drawSvg('pricePlot',[{label:'BTC',color:'#ffbf65',values:data.prices||[]}]);
+drawSvg('marketPlot',[{label:'PL',color:'#6aaaff',values:(data.market||[]).map(r=>({date:r.date,value:r.pl}))},{label:'Świat',color:'#44d7b6',values:(data.market||[]).map(r=>({date:r.date,value:r.world}))}]);
+function fromB64(s){const str=atob(s),arr=new Uint8Array(str.length);for(let i=0;i<str.length;i++)arr[i]=str.charCodeAt(i);return arr;}
+document.getElementById('unlockForm').addEventListener('submit',async e=>{
+ e.preventDefault(); const input=document.getElementById('password'),password=input.value,status=document.getElementById('unlockStatus');input.value='';
+ if(!vault){status.textContent='Prywatny panel nie jest jeszcze skonfigurowany. Właściciel musi ustawić sekret w GitHub Actions.';return;}
+ status.textContent='Odszyfrowywanie…';
+ try{
+   const pwBytes=new TextEncoder().encode(password);
+   const imported=await crypto.subtle.importKey('raw',pwBytes,{name:'PBKDF2'},false,['deriveKey']);
+   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:fromB64(vault.salt),iterations:vault.iterations,hash:'SHA-256'},imported,{name:'AES-GCM',length:256},false,['decrypt']);
+   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(vault.iv)},key,fromB64(vault.ciphertext));
+   const html=new TextDecoder('utf-8',{fatal:true}).decode(plain);
+   document.getElementById('ownerReport').srcdoc=html;
+   document.getElementById('ownerShell').style.display='block';
+   document.getElementById('publicShell').style.display='none';
+   status.textContent='';
+ }catch(error){status.textContent='Nieprawidłowe hasło lub uszkodzone dane prywatnego panelu.';}
+});
+document.getElementById('exitOwner').addEventListener('click',()=>location.reload());
+})();
+</script></body></html>"""
+    return template.replace('__PUBLIC_DATA__',public_json).replace('__VAULT_DATA__',vault_json)
+
 def render_portal(db_path: Path = DB_PATH, output: Path | None = None) -> None:
     """Produce self-contained, offline-first dashboard; no database mutation."""
     from plotly.offline import get_plotlyjs
@@ -707,6 +886,15 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 .bear-gauge-dot{width:13px;height:7px;border-radius:9px;display:inline-block}
 .bear-gauge-range{font-size:12px;font-weight:800;color:#e6fff0;font-variant-numeric:tabular-nums}
 .bear-gauge-name{font-size:10px;color:#bbd7cb}
+.bear-gauge-mini{padding:14px 14px 12px;gap:2px;justify-content:flex-start;min-height:0;cursor:pointer;transition:filter .15s ease,transform .15s ease}
+.bear-gauge-mini:hover{filter:brightness(1.05);transform:translateY(-1px)}
+.bear-gauge-mini .bear-gauge-title{font-size:13px}
+.bear-gauge-mini .bear-gauge-sub{font-size:10px;line-height:1.35}
+.bear-gauge-mini-svg{display:block;width:min(156px,100%);height:auto;margin:2px auto 0;overflow:visible}
+.bear-gauge-mini-score{font-size:22px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.bear-gauge-mini-band{font-size:11px;font-weight:700;line-height:1.35;margin-top:1px}
+.bear-gauge-mini-meta{font-size:10px;color:#a6d9c4;line-height:1.45;margin-top:3px}
+.bear-gauge-mini-foot{font-size:10px;color:#92cba9;line-height:1.45;margin-top:4px}
 .bear-side-kpis{display:grid;grid-template-rows:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
 .bear-side-kpis .kpi{display:flex;flex-direction:column;justify-content:center}
 @media(max-width:940px){.bear-score-layout{grid-template-columns:1fr}.bear-side-kpis{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto}}
@@ -717,7 +905,7 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 </style><script>__PLOTLY_JS__</script></head>
 <body><div class="app">
 <aside class="sidebar">
-  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.4</span></div></div></div>
+  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5.6</span></div></div></div>
   <div class="smalltitle">Centrum cyklu</div>
   <div class="nav-holder"><button class="nav active" data-view="home"><span class="symbol">◫</span> Pulpit główny</button><button class="nav" data-view="bear"><span class="symbol">↘</span> Bessa · ranking dołka</button><button class="nav" data-view="etf"><span class="symbol">▥</span> ETF · trend kapitału</button></div>
   <div class="smalltitle">Altcoin Season</div>
@@ -907,7 +1095,7 @@ function fearGaugeCard(observation){
  return result;
 }
 function drawHome(){
- const l=cycle.latest,ath=cycle.ath,spot=cycle.spot,b=cycle.bottom;
+ const l=cycle.latest,ath=cycle.ath,spot=cycle.spot,b=cycle.bottom;const full=l?.composite!==null&&l?.composite!==undefined;
  const facts=$('homeFacts');facts.replaceChildren();
  const price=(spot&&Number.isFinite(spot.value))?spot.value:l?.price;
  facts.appendChild(boxKpi('Cena BTC / USD',Number.isFinite(price)?new Intl.NumberFormat('pl-PL',{maximumFractionDigits:0}).format(price)+' $':'—',spot?'Spot · '+spot.date:(l?'Zamknięcie UTC · '+l.date:'Brak danych'), '#ffbf65',null,'kpi-gold'));
@@ -917,7 +1105,7 @@ function drawHome(){
  facts.appendChild(fearGaugeCard(cycle.fear));
  const area=$('homeAreas');area.replaceChildren();
  area.appendChild(boxKpi('Hossa · indeks szczytu','Wkrótce','Kolejny moduł platformy','#45ce91',null,'kpi-accent'));
- area.appendChild(boxKpi('Bessa · indeks dołka',l?.composite_display!==null&&l?.composite_display!==undefined?numberFixed(l.composite_display)+'/100':'—',l?'Dane '+l.date+' · pokrycie '+(l.coverage??4)+'/9'+' · otwórz ranking':'Oczekiwanie na odczyty','#f47787','bear','kpi-red'));
+ area.appendChild(bottomStrengthMiniCard(l?.composite_display,l,full));
  const last=market.at(-1),v1=last?.pl,v2=last?.world;
  area.appendChild(boxKpi('Zainteresowanie','PL '+numberFixed(v1,0)+' / Świat '+numberFixed(v2,0),last?'Odczyt '+last.date+' · moduł YouTube':'Oczekiwanie na dane','#6aaaff','dashboard','kpi-blue'));
  const data=(cycle.history||[]).slice(-1095);
@@ -973,6 +1161,40 @@ function bottomStrengthGauge(rawScore,record,isFull){
   <div class="bear-gauge-sub">Wynik nie oznacza prawdopodobieństwa ani gwarancji osiągnięcia dołka BTC.</div>`;
  return gauge;
 }
+
+function bottomStrengthMiniCard(rawScore,record,isFull){
+ const value=Number(rawScore),valid=rawScore!==null&&rawScore!==undefined&&Number.isFinite(value)&&value>=0&&value<=100;
+ const n=valid?Math.max(0,Math.min(100,value)):0;
+ const band=valid?bottomStrengthBand(n):{label:'Brak danych',color:'#7793a3',description:'Oczekiwanie na dane wskaźników bessowych.'};
+ const coverage=Number.isFinite(record?.coverage)?record.coverage:0;
+ const approx=record&&!isFull;
+ const circ=2*Math.PI*58;
+ const progress=valid?(circ*n/100).toFixed(2):'0';
+ const card=document.createElement('div');
+ card.className='bear-gauge-card bear-gauge-mini';
+ card.setAttribute('role','button');
+ card.tabIndex=0;
+ card.onclick=()=>show('bear');
+ card.onkeydown=x=>{if(x.key==='Enter'||x.key===' '){x.preventDefault();show('bear');}};
+ card.innerHTML=`
+  <div class="bear-gauge-title">Bessa · indeks dołka</div>
+  <div class="bear-gauge-sub">Mini podgląd wskaźnika · kliknij, aby otworzyć ranking</div>
+  <svg class="bear-gauge-mini-svg" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Indeks sygnałów dołka BTC: ${valid?numberFixed(n)+' na 100, '+band.label:'brak danych'}${approx?', wynik wstępny':''}">
+   <defs><linearGradient id="bearDialMiniGreen" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#4c8d70"/><stop offset="44%" stop-color="#49be8b"/><stop offset="100%" stop-color="#20e49a"/></linearGradient></defs>
+   <circle cx="80" cy="80" r="58" fill="none" stroke="#26453d" stroke-width="13"/>
+   ${valid&&n>0?`<circle cx="80" cy="80" r="58" fill="none" stroke="url(#bearDialMiniGreen)" stroke-width="13" stroke-linecap="round" stroke-dasharray="${progress} ${circ.toFixed(2)}" transform="rotate(-90 80 80)"/>`:''}
+   <circle cx="80" cy="80" r="46" fill="#092b26" fill-opacity="0.86" stroke="#356652" stroke-width="1"/>
+   <text x="80" y="78" text-anchor="middle" font-size="28" font-weight="800" fill="${valid?band.color:'#edf5ff'}" font-family="Inter,Segoe UI,Arial,sans-serif">${valid?numberFixed(n,0):'—'}</text>
+   <text x="80" y="96" text-anchor="middle" font-size="10.5" fill="#afdbc9" font-family="Inter,Segoe UI,Arial,sans-serif">/ 100</text>
+   <text x="80" y="111" text-anchor="middle" font-size="10.5" font-weight="700" fill="${band.color}" font-family="Inter,Segoe UI,Arial,sans-serif">${band.label}</text>
+  </svg>
+  <div class="bear-gauge-mini-score" style="color:${valid?band.color:'#edf5ff'}">${valid?numberFixed(n,1)+'/100':'—'}</div>
+  <div class="bear-gauge-mini-band" style="color:${band.color}">${band.label}</div>
+  <div class="bear-gauge-mini-meta">${approx?'WYNIK WSTĘPNY · ':isFull?'Wynik pełny · ':''}pokrycie ${coverage}/9 wskaźników</div>
+  <div class="bear-gauge-mini-foot">${record?.date||'Brak daty aktualizacji'}</div>`;
+ return card;
+}
+
 function drawBear(){
  const l=cycle.latest,ath=cycle.ath,h=cycle.history||[];const overview=$('bearOverview');overview.replaceChildren();
  const index=l?.composite_display,full=l?.composite!==null&&l?.composite!==undefined;
@@ -1052,14 +1274,19 @@ fillSelects();updateFreshness();drawHome();
              .replace("__MARKET_JSON__", escape_payload(market_rows))
              .replace("__MONTHLY_JSON__", escape_payload(monthly_rows))
              .replace("__CYCLE_JSON__", escape_payload(btc_cycle)))
-    output = output or ROOT / "index.html"
-    output.write_text(page, encoding="utf-8")
+    password=os.getenv('DASHBOARD_PASSWORD','')
+    vault=encrypt_owner_html(page,password) if password else None
+    if not password:
+        print('[UWAGA] DASHBOARD_PASSWORD nieustawiony: publikuję WYŁĄCZNIE widok publiczny. Dane prywatne NIE trafią na GitHub Pages.')
+    public_page=render_public_site(btc_cycle,items,market_rows,vault)
+    output=output or ROOT/'index.html'
+    output.write_text(public_page,encoding='utf-8')
     all_export(db_path)
-    print(f"[OK] Crypto Cycle Monitor 4.5.4 — dashboard dla {len(items)} kanałów: {output}")
+    print(f"[OK] Crypto Cycle Monitor 4.5.6 — publiczny podgląd dla {len(items)} kanałów: {output}")
 
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.4 — Bessa + Altcoin Season")
+    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5.6 — Bessa + Altcoin Season")
     parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
     parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
     args=parser.parse_args()
