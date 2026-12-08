@@ -38,6 +38,7 @@ jobs:
       - name: Pobierz dane YouTube
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
         run: python monitor.py --collect
 
       - name: Zapisz wyniki do repozytorium
