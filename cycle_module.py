@@ -1,4 +1,4 @@
-"""Independent BTC bear-cycle research module for Crypto Cycle Monitor 4.4.
+"""BTC bear-cycle research module for Crypto Cycle Monitor 4.5.
 
 Free data: Explore21 CC BY 4.0, CoinGecko public API, Alternative.me F&G,
 mempool.space. YouTube collection is never blocked by market data errors.
@@ -15,6 +15,7 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
+from cycle_extra import collect_extra, enrich_cycle_data
 
 EXPLORE_URL = 'https://charts.explore21.com/data/'
 EXPLORE_ATTRIBUTION = 'Explore21 Charts · CC BY 4.0 · https://charts.explore21.com'
@@ -178,6 +179,8 @@ def collect_cycle(db_path:Path)->None:
         import_ath(conn)
         import_fear(conn)
         import_halving(conn)
+    # Independent requests: a failure never stops the YouTube job.
+    collect_extra(db_path)
 
 
 def clamp(x:float)->float:return max(0,min(100,x))
@@ -246,4 +249,4 @@ def cycle_data(db_path:Path)->dict:
         choices=[(d,r[metric]) for d,r in by_day.items() if metric in r]
         if choices:
             day,val=max(choices,key=lambda x:x[0]);out[target]={'date':day,'value':round(val,2)}
-    return out
+    return enrich_cycle_data(out,db_path)

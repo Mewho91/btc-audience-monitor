@@ -687,9 +687,9 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
 </style><script>__PLOTLY_JS__</script></head>
 <body><div class="app">
 <aside class="sidebar">
-  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.4</span></div></div></div>
+  <div class="brand"><div class="coin">₿</div><div><div class="brandname">CRYPTO CYCLE</div><div class="brandsub">MONITOR <span style="color:var(--gold)">· 4.5</span></div></div></div>
   <div class="smalltitle">Centrum cyklu</div>
-  <div class="nav-holder"><button class="nav active" data-view="home"><span class="symbol">◫</span> Pulpit główny</button><button class="nav" data-view="bear"><span class="symbol">↘</span> Bessa · ranking dołka</button></div>
+  <div class="nav-holder"><button class="nav active" data-view="home"><span class="symbol">◫</span> Pulpit główny</button><button class="nav" data-view="bear"><span class="symbol">↘</span> Bessa · ranking dołka</button><button class="nav" data-view="etf"><span class="symbol">▥</span> ETF · trend kapitału</button></div>
   <div class="smalltitle">Altcoin Season</div>
   <div class="nav-holder"><button class="nav" data-view="dashboard"><span class="symbol">◉</span> Zainteresowanie rynkiem</button><button class="nav" data-view="channels"><span class="symbol">◉</span> Kanały YouTube</button><button class="nav" data-view="history"><span class="symbol">▥</span> Historia 12 miesięcy</button><button class="nav" data-view="ranking"><span class="symbol">▤</span> Ranking kanałów</button></div>
   <div class="smalltitle">Przyszłe moduły</div><button class="nav future" disabled><span class="symbol">↗</span> Wskaźniki hossowe</button>
@@ -709,19 +709,39 @@ a{color:#8ac2ff;text-decoration:none}a:hover{text-decoration:underline}button:fo
   </section>
   <section id="bear" class="view">
     <div class="panel bear-overview">
-      <div class="panel-head"><div><h2 class="panel-title">BESSA · poszukiwanie dołka BTC</h2><p class="hint">Im wyższy wynik, tym silniejsze historyczne przesłanki dołka. To nie jest prognoza ceny ani sygnał transakcyjny.</p></div><span class="badge">4 wskaźniki · model eksperymentalny</span></div>
+      <div class="panel-head"><div><h2 class="panel-title">BESSA · poszukiwanie dołka BTC</h2><p class="hint">Im wyższy wynik, tym silniejsze historyczne przesłanki dołka. To nie jest prognoza ceny ani sygnał transakcyjny.</p></div><span class="badge">9 wskaźników · model eksperymentalny</span></div>
       <div class="summary" id="bearOverview"></div>
       <p class="hint">Czasowość i Procentowość są liczone od absolutnego ATH (All-Time High), a nie od lokalnych szczytów. NUPL jest liczony wyłącznie ze zwykłego MVRV Ratio. Punktacja pozostaje robocza do kalibracji na historycznych cyklach.</p>
     </div>
     <section class="panel"><div class="panel-head"><h2 class="panel-title">Ranking wskaźników dołka</h2><span class="badge">0–100 pkt za wskaźnik</span></div><div id="bearRank"></div></section>
-    <section class="panel"><h2 class="panel-title">Historia łącznego indeksu bessy</h2><div id="bearCompositePlot" class="plot"></div><p class="hint">Wynik zbiorczy = średnia czterech punktacji. Wyświetlamy go tylko, jeśli dostępne są wszystkie cztery wartości. Nie należy odczytywać punktów jako prawdopodobieństwa dołka.</p></section>
+    <section class="panel"><h2 class="panel-title">Historia łącznego indeksu bessy</h2><div id="bearCompositePlot" class="plot"></div><p class="hint">Pełny indeks powstaje przy 9/9 wskaźnikach. Przy mniejszym pokryciu pokazujemy osobno wynik WSTĘPNY z dostępnych wag — nie jest bezpośrednio porównywalny z pełnym indeksem. ETF nie wpływają na ten wynik. Punkty nie są prawdopodobieństwem dołka.</p></section>
     <div class="two">
       <section class="panel"><h2 class="panel-title">1. Czasowość</h2><p class="hint">Dni od absolutnego ATH; preferowany przedział 300–400 dni.</p><div id="bearTimePlot" class="plot"></div></section>
       <section class="panel"><h2 class="panel-title">2. Procentowość</h2><p class="hint">Obsunięcie BTC względem absolutnego ATH; pozytywny sygnał od −50%.</p><div id="bearDrawPlot" class="plot"></div></section>
       <section class="panel"><h2 class="panel-title">3. MVRV Z-Score</h2><p class="hint">Zielony obszar sygnału: poniżej zera. Dane Explore21; interpretacja według Bitbo.</p><div id="bearZPlot" class="plot"></div><p class="hint"><a href="https://charts.bitbo.io/pl/mvrv-z-score/" target="_blank" rel="noopener">Porównaj z Bitbo ↗</a></p></section>
       <section class="panel"><h2 class="panel-title">4. NUPL</h2><p class="hint">NUPL = 1 − 1 / MVRV Ratio. Roboczy próg startu: 0,125; najmocniejszy sygnał poniżej zera.</p><div id="bearNuplPlot" class="plot"></div><p class="hint"><a href="https://charts.bitbo.io/pl/net-unrealized-profit-loss/" target="_blank" rel="noopener">Porównaj z Bitbo ↗</a></p></section>
     </div>
+    <div class="two">
+      <section class="panel"><h2 class="panel-title">5. RSI miesięczne · pomocniczy</h2><p class="hint">Wilder RSI(12), tylko zakończone miesiące UTC. Próg sygnału: poniżej 40. Wynik może różnić się od Bitbo.</p><div id="bearRSIPlot" class="plot"></div><p class="hint"><a href="https://charts.bitbo.io/monthly-rsi/" target="_blank" rel="noopener">Porównaj z Bitbo ↗</a></p></section>
+      <section class="panel"><h2 class="panel-title">6. VDD Multiple · niska waga</h2><p class="hint">Wyciszenie VDD; obszar niskich odczytów, robocze progi. W rankingu tylko 2%.</p><div id="bearVDDPlot" class="plot"></div><p class="hint"><a href="https://charts.bitbo.io/vdd-multiple/" target="_blank" rel="noopener">Porównaj z Bitbo ↗</a></p></section>
+      <section class="panel"><h2 class="panel-title">7. LTH Realized Price</h2><p class="hint">Zestawienie aktualnej ceny zamknięcia BTC ze średnim kosztem LTH (>155 dni).</p><div id="bearLTHPricePlot" class="plot"></div><p class="hint"><a href="https://charts.bitbo.io/lth-realized-price/" target="_blank" rel="noopener">Porównaj z Bitbo ↗</a></p></section>
+      <section class="panel"><h2 class="panel-title">8. LTH SOPR</h2><p class="hint">Wartość poniżej 1 wskazuje przeciętne straty na wydawanych starszych monetach.</p><div id="bearSOPRPlot" class="plot"></div><p class="hint"><a href="https://charts.bitbo.io/pl/lth-sopr/" target="_blank" rel="noopener">Porównaj z Bitbo ↗</a></p></section>
+      <section class="panel"><h2 class="panel-title">9. CBBI</h2><p class="hint">Wartość 16 lub mniej = sygnał dołka w naszej metodologii. CBBI obejmuje m.in. MVRV i NUPL — ma obniżoną wagę.</p><div id="bearCBBIPlot" class="plot"></div><p class="hint"><a href="https://colintalkscrypto.com/cbbi/" target="_blank" rel="noopener">CBBI — oryginalny wykres ↗</a></p></section>
+      <section class="panel"><h2 class="panel-title">ETF — kontekst zewnętrzny</h2><p class="hint">Przepływy ETF nie mają żadnej wagi w indeksie dołka. Porównujemy je z wynikiem cyklu osobno.</p><button class="pill" data-view="etf">Otwórz trend ETF →</button></section>
+    </div>
+    <p class="hint">Uzupełniające dane: <a href="https://bitcoin-data.com/bguser/free-features.html" target="_blank" rel="noopener">BGeometrics</a> (LTH, VDD), <a href="https://www.coinboss.com/api-docs/reference/indicators-cbbi" target="_blank" rel="noopener">CoinBoss</a> (CBBI). Brak nowego odczytu oznacza brak punktacji, nie zero.</p>
     <p class="hint">Źródła: <a href="https://charts.explore21.com/data" target="_blank" rel="noopener">Explore21 · CC BY 4.0</a> (MVRV, Z-Score, dzienne ceny) oraz <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> (rekord ATH). Dane on-chain mogą różnić się od Bitbo metodologią i momentem aktualizacji.</p>
+  </section>
+  <section id="etf" class="view">
+    <div class="panel">
+      <div class="panel-head"><h2 class="panel-title">ETF — niezależny trend kapitału</h2><span class="badge">Bez udziału w indeksie dołka</span></div>
+      <p class="hint">Przepływy netto amerykańskich spot ETF na BTC. Nie są danymi on-chain i nie stanowią prognozy ceny. Balance BTC oznacza zasoby raportowane przez wybrane fundusze w danych zewnętrznych. Aktualizacje przychodzą po zamknięciu sesji USA.</p>
+      <div id="etfOverview" class="summary four"></div>
+      <p class="hint" id="etfStatus"></p>
+    </div>
+    <section class="panel"><h2 class="panel-title">Netflows — historia sesji (USD)</h2><div id="etfFlowPlot" class="plot"></div><p class="hint">Suma 7 sesji i 21 sesji (około miesiąca). Dane źródłowe: <a href="https://www.tftc.io/bitcoin-etf-flows" target="_blank" rel="noopener">The Commoner Bitcoin ETF Tracker / TFTC</a>, SoSoValue, CC BY 4.0.</p></section>
+    <section class="panel"><h2 class="panel-title">ETF Balance (BTC) — posiadane zasoby</h2><div id="etfBalancePlot" class="plot"></div><p class="hint">Dane BGeometrics · wykres pomocniczy. Zakres raportowanych funduszy może różnić się od sumy Netflows w TFTC.</p></section>
+    <section class="panel"><h2 class="panel-title">Trend ETF a indeks dołka</h2><div id="etfComparePlot" class="plot"></div><p class="hint">Porównanie siły sygnałów cyklu oraz przepływów ETF. Zbieżność lub rozbieżność jest kontekstem, nie sygnałem transakcyjnym.</p></section>
   </section>
   <section id="dashboard" class="view">
     <div class="toolbar"><span class="date-tag">Dzienne pomiary · 100 pkt = typowa aktywność</span><div class="pills" id="periods"><button class="pill" data-period="7">7 dni</button><button class="pill active" data-period="30">30 dni</button><button class="pill" data-period="90">90 dni</button><button class="pill" data-period="all">Cały okres</button></div></div>
@@ -824,7 +844,7 @@ function drawHome(){
  facts.appendChild(boxKpi('Fear & Greed',cycle.fear?numberFixed(cycle.fear.value,0)+'/100':'—',cycle.fear?'Odczyt '+cycle.fear.date:'Brak danych','#69b5ff',null,'kpi-blue'));
  const area=$('homeAreas');area.replaceChildren();
  area.appendChild(boxKpi('Hossa · indeks szczytu','Wkrótce','Kolejny moduł platformy','#45ce91',null,'kpi-accent'));
- area.appendChild(boxKpi('Bessa · indeks dołka',l?.composite!==null&&l?.composite!==undefined?numberFixed(l.composite)+'/100':'—',l?'Dane '+l.date+' · otwórz ranking':'Oczekiwanie na odczyty','#f47787','bear','kpi-red'));
+ area.appendChild(boxKpi('Bessa · indeks dołka',l?.composite_display!==null&&l?.composite_display!==undefined?numberFixed(l.composite_display)+'/100':'—',l?'Dane '+l.date+' · pokrycie '+(l.coverage??4)+'/9'+' · otwórz ranking':'Oczekiwanie na odczyty','#f47787','bear','kpi-red'));
  const last=market.at(-1),v1=last?.pl,v2=last?.world;
  area.appendChild(boxKpi('Zainteresowanie','PL '+numberFixed(v1,0)+' / Świat '+numberFixed(v2,0),last?'Odczyt '+last.date+' · moduł YouTube':'Oczekiwanie na dane','#6aaaff','dashboard','kpi-blue'));
  const data=(cycle.history||[]).slice(-1095);
@@ -833,26 +853,62 @@ function drawHome(){
  if(overlay){const f=cycle.fear_history||[];t.push({x:f.map(r=>r.date),y:f.map(r=>r.value),yaxis:'y2',type:'scatter',mode:'lines',name:'Fear & Greed',line:{color:'#67b4ff',width:2.6},hovertemplate:'%{x}<br>%{y:.0f}/100<extra>Fear & Greed</extra>'});}
  plot('btcPricePlot',t,{height:365,yaxis:{title:'BTC / USD',rangemode:'tozero'},...(overlay?{yaxis2:{title:'Fear & Greed (0–100)',overlaying:'y',side:'right',range:[0,100],showgrid:false,tickfont:{color:'#69b5ff'}}}:{}),annotations:placeholder(data,'Oczekiwanie na dane ceny BTC')});
 }
-function drawBear(){const l=cycle.latest,ath=cycle.ath,h=cycle.history||[];const overview=$('bearOverview');overview.replaceChildren();
- overview.appendChild(kpi('Indeks dołka',l?.composite!==null&&l?.composite!==undefined?numberFixed(l.composite)+'/100':'—',l?'Data odczytu '+l.date:'Brak danych','#f47787'));
+function drawBear(){
+ const l=cycle.latest,ath=cycle.ath,h=cycle.history||[];const overview=$('bearOverview');overview.replaceChildren();
+ const index=l?.composite_display,full=l?.composite!==null&&l?.composite!==undefined;
+ overview.appendChild(kpi(full?'Indeks dołka (pełny)':'Indeks dołka (WSTĘPNY)',Number.isFinite(index)?numberFixed(index)+'/100':'—',l?'Pokrycie '+(l.coverage??0)+'/9 · '+(l.weight_covered??0)+'% wag · '+l.date:'Brak danych','#f47787'));
  overview.appendChild(kpi('Historyczne ATH',ath?new Intl.NumberFormat('pl-PL',{maximumFractionDigits:0}).format(ath.price)+' USD':'—',ath?'Rekord '+ath.date+' · CoinGecko':'Pobieranie ATH', '#ffbf65'));
- overview.appendChild(kpi('BTC względem ATH',l?.drawdown_pct!==null&&l?.drawdown_pct!==undefined?numberFixed(l.drawdown_pct)+'%':'—',l?'Cena zamknięcia '+l.date:'Brak danych','#f47787'));
- const specs=[{key:'time',name:'1. Czasowość',raw:l?.days_since_ath,unit:'dni od ATH',info:'300–400 dni od rekordowego ATH to pełna punktacja.'},{key:'drawdown',name:'2. Procentowość',raw:l?.drawdown_pct,unit:'% od ATH',info:'Sygnał dodatni od −50%; mocniejszy przy większym obsunięciu.'},{key:'mvrv_z',name:'3. MVRV Z-Score',raw:l?.mvrv_z,unit:'Z',info:'Poniżej zera — silny sygnał dołka.'},{key:'nupl',name:'4. NUPL',raw:l?.nupl,unit:'NUPL',info:'0,125–0 — sygnał narastający; poniżej 0 jeszcze silniejszy.'}];
- const ranked=specs.map(o=>({...o,score:l?.scores?.[o.key]??null})).sort((a,b)=>(b.score??-1)-(a.score??-1));
- const rank=$('bearRank');rank.replaceChildren();for(const o of ranked){const e=document.createElement('div');e.className='rankrow';const head=document.createElement('div');head.className='rankhead';const name=document.createElement('b');name.textContent=o.name;
- const active=(o.key==='time'&&o.raw>=300&&o.raw<=400)||(o.key==='drawdown'&&o.raw<=-50)||(o.key==='mvrv_z'&&o.raw<0)||(o.key==='nupl'&&o.raw<=0.125);
+ overview.appendChild(kpi('BTC względem ATH',l?.drawdown_pct!==null&&l?.drawdown_pct!==undefined?numberFixed(l.drawdown_pct)+'%':'—',l?'Zamknięcie '+l.date:'Brak danych','#f47787'));
+ const specs=[
+ {key:'time',name:'1. Czasowość',raw:l?.days_since_ath,unit:'dni od ATH',info:'300–400 dni od rekordowego ATH.'},
+ {key:'drawdown',name:'2. Procentowość',raw:l?.drawdown_pct,unit:'% od ATH',info:'Sygnał od −50%, silniejszy przy spadku 50–70% i głębszym.'},
+ {key:'mvrv_z',name:'3. MVRV Z-Score',raw:l?.mvrv_z,unit:'Z',info:'Niska wartość, korzystnie poniżej zera.'},
+ {key:'nupl',name:'4. NUPL',raw:l?.nupl,unit:'',info:'Obszar kapitulacji; zwykły MVRV Ratio, nie Z-Score.'},
+ {key:'rsi_monthly',name:'5. RSI miesięczne',raw:l?.rsi_monthly,unit:'RSI',info:'Wilder RSI(12), zamknięte miesiące; poniżej 40, wskaźnik pomocniczy.'},
+ {key:'vdd',name:'6. VDD Multiple',raw:l?.vdd,unit:'VDD',info:'Niska wartość; waga tylko 2%.'},
+ {key:'lth_price',name:'7. LTH Realized Price',raw:l?.lth_price,unit:'USD',info:'Cena BTC przy lub poniżej średniej ceny nabycia LTH.'},
+ {key:'lth_sopr',name:'8. LTH SOPR',raw:l?.lth_sopr,unit:'SOPR',info:'Poniżej 1 — LTH realizują przeciętnie straty.'},
+ {key:'cbbi',name:'9. CBBI',raw:l?.cbbi,unit:'pkt',info:'16 lub mniej; wskaźnik zbiorczy, waga ograniczona.'}];
+ const weights=cycle.weights||{};
+ const ranked=specs.map(o=>({...o,score:l?.scores?.[o.key]??null,weight:weights[o.key]??0})).sort((a,b)=>(b.score??-1)-(a.score??-1));
+ const rank=$('bearRank');rank.replaceChildren();for(const o of ranked){const e=document.createElement('div');e.className='rankrow';const head=document.createElement('div');head.className='rankhead';const name=document.createElement('b');name.textContent=o.name+' · waga '+o.weight+'%';
+ const active=o.score!==null&&o.score>=65;
  if(active){const flag=document.createElement('span');flag.className='signal-tag';flag.textContent='● Strefa sygnału';name.appendChild(flag);}
- const value=document.createElement('strong');value.textContent=o.score!==null?numberFixed(o.score)+'/100':'Brak danych';value.style.color='#f47787';head.append(name,value);const bar=document.createElement('div');bar.className='bearbar';const fill=document.createElement('span');fill.style.width=(o.score??0)+'%';bar.appendChild(fill);const note=document.createElement('div');note.className='ranknote';note.textContent=(o.raw===null||o.raw===undefined?'Odczyt: —':'Odczyt: '+numberFixed(o.raw,o.key==='time'?0:2)+' '+o.unit)+' · '+o.info;e.append(head,bar,note);rank.appendChild(e);}
- const composite=h.filter(r=>r.composite!==null);plot('bearCompositePlot',[{x:composite.map(r=>r.date),y:composite.map(r=>r.composite),type:'scatter',mode:'lines',name:'Indeks dołka',line:{color:'#ef7783',width:3},fill:'tozeroy',fillcolor:'rgba(239,119,131,0.07)'}],{height:345,yaxis:{title:'Siła sygnałów (0–100)',range:[0,105]},annotations:placeholder(composite,'Potrzebne wszystkie cztery wskaźniki oraz aktualne ATH')});
- function indicatorPlot(el,key,label,threshold,color){const t=h.slice(-1095).filter(r=>r[key]!==null&&r[key]!==undefined);const traces=[{x:t.map(r=>r.date),y:t.map(r=>r[key]),type:'scatter',mode:'lines',name:label,line:{color:color,width:2.4}}];if(threshold!==null)traces.push({x:t.map(r=>r.date),y:t.map(()=>threshold),type:'scatter',mode:'lines',name:'Próg '+threshold,line:{color:'#7a8ea4',dash:'dash',width:1}});plot(el,traces,{height:315,margin:{l:65,r:18,t:30,b:50},showlegend:true,annotations:placeholder(t,'Brak danych do wykresu')});}
+ const value=document.createElement('strong');value.textContent=o.score!==null?numberFixed(o.score)+'/100':'Brak danych';value.style.color='#f47787';head.append(name,value);const bar=document.createElement('div');bar.className='bearbar';const fill=document.createElement('span');fill.style.width=(o.score??0)+'%';bar.appendChild(fill);const note=document.createElement('div');note.className='ranknote';const observed=l?.observed_at?.[o.key];note.textContent=(o.raw===null||o.raw===undefined?'Odczyt: —':'Odczyt: '+numberFixed(o.raw,o.key==='time'?0:2)+' '+o.unit)+(observed?' · źródło: '+observed:'')+' · '+o.info;e.append(head,bar,note);rank.appendChild(e);}
+ const complete=h.filter(r=>r.composite!==null),partial=h.filter(r=>r.composite_partial!==null);
+ const t=[];if(partial.length)t.push({x:partial.map(r=>r.date),y:partial.map(r=>r.composite_partial),type:'scatter',mode:'lines',name:'Indeks wstępny (zmienne pokrycie)',line:{color:'#bb8190',width:1.6,dash:'dot'}});
+ if(complete.length)t.push({x:complete.map(r=>r.date),y:complete.map(r=>r.composite),type:'scatter',mode:'lines',name:'Indeks pełny 9/9',line:{color:'#ef7783',width:3}});
+ plot('bearCompositePlot',t,{height:345,yaxis:{title:'Siła sygnałów (0–100)',range:[0,105]},annotations:placeholder(partial,'Czekamy na dane indeksu')});
+ function indicatorPlot(el,key,label,threshold,color){const a=h.slice(-1095).filter(r=>r[key]!==null&&r[key]!==undefined);const traces=[{x:a.map(r=>r.date),y:a.map(r=>r[key]),type:'scatter',mode:'lines',name:label,line:{color:color,width:2.4}}];if(threshold!==null)traces.push({x:a.map(r=>r.date),y:a.map(()=>threshold),type:'scatter',mode:'lines',name:'Próg '+threshold,line:{color:'#7a8ea4',dash:'dash',width:1}});plot(el,traces,{height:315,margin:{l:65,r:18,t:30,b:50},showlegend:true,annotations:placeholder(a,'Oczekiwanie na dane')});}
  indicatorPlot('bearTimePlot','days_since_ath','Dni od ATH',300,'#e5a56e');
  indicatorPlot('bearDrawPlot','drawdown_pct','Obsunięcie %',-50,'#f47787');
  indicatorPlot('bearZPlot','mvrv_z','MVRV Z-Score',0,'#82c28c');
  indicatorPlot('bearNuplPlot','nupl','NUPL',0,'#6bc6ab');
+ indicatorPlot('bearRSIPlot','rsi_monthly','RSI miesięczne',40,'#b7a2fa');
+ indicatorPlot('bearVDDPlot','vdd','VDD Multiple',0.75,'#72b0df');
+ indicatorPlot('bearSOPRPlot','lth_sopr','LTH SOPR',1,'#ffb56a');
+ indicatorPlot('bearCBBIPlot','cbbi','CBBI',16,'#a2db8a');
+ const a=h.slice(-1095).filter(r=>r.lth_price!==null&&r.lth_price!==undefined);
+ plot('bearLTHPricePlot',[{x:a.map(r=>r.date),y:a.map(r=>r.price),type:'scatter',mode:'lines',name:'Cena BTC',line:{color:'#ffbf65',width:2.5}},{x:a.map(r=>r.date),y:a.map(r=>r.lth_price),type:'scatter',mode:'lines',name:'LTH Realized Price',line:{color:'#8ed5c2',width:2.5}}],{height:315,margin:{l:65,r:18,t:30,b:50},yaxis:{title:'USD'},annotations:placeholder(a,'Brak danych LTH Realized Price')});
+}
+function drawETF(){
+ const e=cycle.etf||{},p=$('etfOverview');p.replaceChildren();
+ const million=v=>Number.isFinite(v)?numberFixed(v/1e6,1)+' mln USD':'—';
+ p.appendChild(kpi('Trend ETF',e.status||'Brak danych',e.last_date?'Ostatnia sesja: '+e.last_date:'Brak odczytów','#6aaaff'));
+ p.appendChild(kpi('Netflows 7 sesji',million(e.flow7_usd),e.last_date||'Oczekiwanie na dane','#69b5ff'));
+ p.appendChild(kpi('Netflows 21 sesji',million(e.flow21_usd),'Około 30 dni kalendarzowych','#69b5ff'));
+ p.appendChild(kpi('Zmiana Balance BTC / 7 sesji',Number.isFinite(e.balance_change_7_btc)?numberFixed(e.balance_change_7_btc,0)+' BTC':'—',e.balance_day?'Stan z '+e.balance_day:'Brak zasobów','#89c7bc'));
+ $('etfStatus').textContent=(e.last_date?'Dane ETF do '+e.last_date+'. ':'Brak kompletnych danych ETF. ')+(e.source||'TFTC i BGeometrics')+'. Akumulacja i dystrybucja opisują wyłącznie kierunek raportowanych danych, nie prognozę.';
+ const f=e.flows||[],b=e.balances||[];
+ plot('etfFlowPlot',[{x:f.map(r=>r.date),y:f.map(r=>r.value/1e6),type:'bar',name:'Netflows (mln USD)',marker:{color:f.map(r=>r.value>=0?'#36bb91':'#df6678')}}],{height:370,yaxis:{title:'mln USD'},annotations:placeholder(f,'Brak historii ETF Netflows')});
+ plot('etfBalancePlot',[{x:b.map(r=>r.date),y:b.map(r=>r.value),type:'scatter',mode:'lines',name:'Balance BTC',line:{color:'#6aaaff',width:2.6}}],{height:350,yaxis:{title:'BTC'},annotations:placeholder(b,'Brak danych ETF Balance')});
+ const h=(cycle.history||[]).filter(r=>r.composite_display!==null&&r.composite_display!==undefined).slice(-550);
+ const yy=h.map(r=>r.composite_display),ff=f.slice(-400);
+ plot('etfComparePlot',[{x:h.map(r=>r.date),y:yy,type:'scatter',mode:'lines',name:'Indeks dołka (wstępny / pełny)',line:{color:'#f47787',width:2.8}},{x:ff.map(r=>r.date),y:ff.map(r=>r.value/1e6),type:'bar',yaxis:'y2',name:'ETF przepływy · mln USD',opacity:.36,marker:{color:ff.map(r=>r.value>=0?'#36bb91':'#df6678')}}],{height:375,yaxis:{title:'Indeks dołka',range:[0,100]},yaxis2:{title:'ETF · mln USD',overlaying:'y',side:'right',showgrid:false},annotations:placeholder(ff,'Brak historii ETF')});
 }
 
-const descriptions={home:['Przegląd cyklu Bitcoin','Cena BTC, halving, Fear & Greed oraz trzy obszary analizy rynku.'],bear:['Bessa — poszukiwanie dołka BTC','Ranking czterech wskaźników historycznego dołka i analiza ich zmian.'],dashboard:['Zainteresowanie rynkiem krypto','Dwa najważniejsze wykresy — Polska/świat oraz porównanie monitorowanych kanałów.'],channels:['Analiza kanałów YouTube','Szczegółowe odczyty subskrybentów i wyświetleń dla wybranego kanału.'],history:['Historia popularności','Archiwalne dane miesięczne, odseparowane od codziennych pomiarów YouTube API.'],ranking:['Ranking kanałów','Największe kanały oraz te, w których zainteresowanie rośnie najszybciej.']};
-function show(id){view=id;for(const item of document.querySelectorAll('.view'))item.classList.toggle('active',item.id===id);for(const b of document.querySelectorAll('[data-view]'))b.classList.toggle('active',b.dataset.view===id);$('crumbPage').textContent=({home:'Pulpit cyklu',bear:'Bessa',dashboard:'Zainteresowanie',channels:'Kanały',history:'Historia',ranking:'Ranking'})[id];$('pageTitle').textContent=descriptions[id][0];$('pageDesc').textContent=descriptions[id][1];window.scrollTo?.(0,0);requestAnimationFrame(()=>{if(id==='home')drawHome();if(id==='bear')drawBear();if(id==='dashboard')drawDashboard();if(id==='channels')drawChannels();if(id==='history')drawHistory();if(id==='ranking')drawRanking();});}
+const descriptions={home:['Przegląd cyklu Bitcoin','Cena BTC, halving, Fear & Greed oraz trzy obszary analizy rynku.'],bear:['Bessa — poszukiwanie dołka BTC','Ranking dziewięciu wskaźników cyklu i analiza ich zmian.'],etf:['ETF — trend kapitału','Osobna analiza przepływów instytucjonalnych, bez udziału w indeksie dołka.'],dashboard:['Zainteresowanie rynkiem krypto','Dwa najważniejsze wykresy — Polska/świat oraz porównanie monitorowanych kanałów.'],channels:['Analiza kanałów YouTube','Szczegółowe odczyty subskrybentów i wyświetleń dla wybranego kanału.'],history:['Historia popularności','Archiwalne dane miesięczne, odseparowane od codziennych pomiarów YouTube API.'],ranking:['Ranking kanałów','Największe kanały oraz te, w których zainteresowanie rośnie najszybciej.']};
+function show(id){view=id;for(const item of document.querySelectorAll('.view'))item.classList.toggle('active',item.id===id);for(const b of document.querySelectorAll('[data-view]'))b.classList.toggle('active',b.dataset.view===id);$('crumbPage').textContent=({home:'Pulpit cyklu',bear:'Bessa',etf:'ETF',dashboard:'Zainteresowanie',channels:'Kanały',history:'Historia',ranking:'Ranking'})[id];$('pageTitle').textContent=descriptions[id][0];$('pageDesc').textContent=descriptions[id][1];window.scrollTo?.(0,0);requestAnimationFrame(()=>{if(id==='home')drawHome();if(id==='bear')drawBear();if(id==='etf')drawETF();if(id==='dashboard')drawDashboard();if(id==='channels')drawChannels();if(id==='history')drawHistory();if(id==='ranking')drawRanking();});}
 for(const btn of document.querySelectorAll('[data-view]'))btn.addEventListener('click',()=>show(btn.dataset.view));for(const btn of document.querySelectorAll('[data-period]'))btn.addEventListener('click',()=>{period=btn.dataset.period==='all'?'all':Number(btn.dataset.period);document.querySelectorAll('[data-period]').forEach(x=>x.classList.toggle('active',x===btn));drawDashboard();});
 for(const btn of document.querySelectorAll('[data-channel-period]'))btn.addEventListener('click',()=>{channelPeriod=btn.dataset.channelPeriod==='all'?'all':Number(btn.dataset.channelPeriod);document.querySelectorAll('[data-channel-period]').forEach(x=>x.classList.toggle('active',x===btn));drawChannels();});
 const fearToggle=$('showFearOnPrice');if(fearToggle)fearToggle.onchange=drawHome;fillSelects();updateFreshness();drawHome();
@@ -867,11 +923,11 @@ const fearToggle=$('showFearOnPrice');if(fearToggle)fearToggle.onchange=drawHome
     output = output or ROOT / "index.html"
     output.write_text(page, encoding="utf-8")
     all_export(db_path)
-    print(f"[OK] Crypto Cycle Monitor 4.4 — dashboard dla {len(items)} kanałów: {output}")
+    print(f"[OK] Crypto Cycle Monitor 4.5 — dashboard dla {len(items)} kanałów: {output}")
 
 
 def main() -> None:
-    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.4 — Bessa + Altcoin Season")
+    parser=argparse.ArgumentParser(description="Crypto Cycle Monitor 4.5 — Bessa + Altcoin Season")
     parser.add_argument("--render",action="store_true",help="Tylko wygeneruj dashboard na podstawie bazy")
     parser.add_argument("--collect",action="store_true",help="Odczytaj dane YouTube i wygeneruj dashboard")
     args=parser.parse_args()
